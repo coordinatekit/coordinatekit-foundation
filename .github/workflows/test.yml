@@ -91,12 +91,41 @@ jobs:
 
       # The path must be the one mutation-baseline.yml saves, since it is part of the cache version.
       - name: Restore mutation baseline
+        id: baseline
         if: steps.changed.outputs.classes != ''
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/mutation-baseline
           key: mutation-baseline-${{ github.base_ref }}-
           restore-keys: mutation-baseline-${{ github.base_ref }}-
+
+      # On a cache miss, the next three steps build the baseline from the commit the pull request merges onto. A miss is
+      # an empty cache-matched-key: the key only ever matches as a prefix, which leaves cache-hit false.
+      - name: Find base commit
+        id: base
+        if: steps.changed.outputs.classes != '' && steps.baseline.outputs.cache-matched-key == ''
+        run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+
+      # A full clone in its own directory rather than a git worktree, because TrackedFiles opens
+      # the repository through JGit's findGitDir, which expects a real .git directory.
+      - name: Checkout base
+        if: steps.changed.outputs.classes != '' && steps.baseline.outputs.cache-matched-key == ''
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          path: base
+
+      # actions/checkout can only write inside the workspace, where mutation-report's default `reports` glob would count
+      # the base's reports as the pull request's. The clone moves to where `reference-reports` looks before it builds.
+      - name: Generate mutation baseline
+        if: steps.changed.outputs.classes != '' && steps.baseline.outputs.cache-matched-key == ''
+        continue-on-error: true
+        run: |
+          mv base "$RUNNER_TEMP/mutation-baseline"
+          cd "$RUNNER_TEMP/mutation-baseline"
+          ./gradlew pitest --max-workers=1 -Ppitest.targetClasses="$CLASSES"
+        env:
+          CLASSES: ${{ steps.changed.outputs.classes }}
 
       # One module at a time, so each pitest task has the runner's cores to itself.
       - name: Run mutation tests
