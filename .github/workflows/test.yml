@@ -89,6 +89,15 @@ jobs:
         if: steps.changed.outputs.classes != ''
         run: ./gradlew testClasses
 
+      # The path must be the one mutation-baseline.yml saves, since it is part of the cache version.
+      - name: Restore mutation baseline
+        if: steps.changed.outputs.classes != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/mutation-baseline
+          key: mutation-baseline-${{ github.base_ref }}-
+          restore-keys: mutation-baseline-${{ github.base_ref }}-
+
       # One module at a time, so each pitest task has the runner's cores to itself.
       - name: Run mutation tests
         if: steps.changed.outputs.classes != ''
@@ -98,3 +107,5 @@ jobs:
 
       - name: Add mutation results to PR
         uses: coordinatekit/mutation-report@main
+        with:
+          reference-reports: ${{ runner.temp }}/mutation-baseline/**/mutations.xml

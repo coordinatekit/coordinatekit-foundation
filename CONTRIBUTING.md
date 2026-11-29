@@ -19,7 +19,7 @@ On a pull request, CI mutates only the classes whose main source or test changed
 ./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner
 ```
 
-CI posts the results as a pull request comment, with an overall table and one row per source file, sorted by survivors. The columns count the killed, survived, and no-coverage mutants, followed by the test strength and a 🍏 at 80% or more or a 🍎 otherwise. A push that leaves nothing to report updates an existing comment to say so, and posts no new one. The score is informational and fails no check. The [action's README](https://github.com/coordinatekit/mutation-report#readme) defines each column.
+CI posts the results as a pull request comment, with an overall table and one row per source file. It compares them with the base branch's latest baseline, which `mutation-baseline.yml` saves to the Actions cache from a full PITest run. Each ratio then shows the baseline's value, the pull request's value, and the change between them, and a file the baseline lacks shows as `new`. With no baseline cached, because none has been saved yet or it was evicted, the comment shows the pull request's numbers alone and says why. A push that leaves nothing to report updates an existing comment to say so, and posts no new one. The score is informational and fails no check. The [action's README](https://github.com/coordinatekit/mutation-report#readme) defines each column.
 
 A `SURVIVED` mutant means a test ran the line but no assertion caught the change. A `NO_COVERAGE` mutant means that no test PITest ran reached the line. To judge how well the assertions catch changes, read "Test strength" in the terminal summary, which is the share of mutants detected among those that tests ran.
 
