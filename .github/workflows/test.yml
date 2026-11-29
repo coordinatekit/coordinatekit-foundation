@@ -97,4 +97,4 @@ jobs:
           CLASSES: ${{ steps.changed.outputs.classes }}
 
       - name: Add mutation results to PR
-        uses: coordinatekit/mutation-report@initial-implementation
+        uses: coordinatekit/mutation-report@main
