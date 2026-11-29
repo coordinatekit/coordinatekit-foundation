@@ -55,3 +55,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/mutation-baseline
           key: mutation-baseline-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Add mutation results to summary
+        uses: coordinatekit/mutation-report@main
