@@ -66,6 +66,51 @@ public enum Rule {
     DISABLED_TESTS(Scope.TESTS, true),
 
     /**
+     * Throwables should extend a JDK exception other than {@code Exception} directly. Examines
+     * production classes and is on by default. A JDK exception is a class in a {@code java.} package
+     * that is assignable to {@code Exception}, so {@code RuntimeException} and
+     * {@code IllegalStateException} pass, and a class that extends {@code Exception} itself, another
+     * custom exception, or {@code Error} violates the rule. A base class shared by several exceptions
+     * passes, because it extends a JDK exception, but each of its subclasses fails, because its
+     * superclass is a custom exception. A module with a shared base disables the rule with a reason or
+     * excludes the subclasses.
+     */
+    EXCEPTION_HIERARCHY(Scope.PRODUCTION, true),
+
+    /**
+     * Throwables should carry exactly one exception marker, and the markers should stay in shape.
+     * Examines production classes and is off by default, because the rule needs the module to name its
+     * markers. {@link FoundationArchitecture.Builder#exceptionMarkers(String...)} names them and turns
+     * the rule on, and {@link FoundationArchitecture.Builder#exceptionMarkerBase(String)} adds the
+     * second check below. A marker family is made of the interfaces a class implements that are markers
+     * or refine one, a refinement being an interface with a marker among its superinterfaces, directly
+     * or through another interface. Up to three rules sit under this constant:
+     * <ul>
+     * <li>Every {@code Throwable} has exactly one most specific member of its family, the one no other
+     * member extends. A marker plus a refinement of it passes, two refinements of the same marker fail,
+     * and so does a throwable with no marker.</li>
+     * <li>When a base is named, an interface named as a marker must extend it, and an interface other
+     * than the base that extends it must be a marker or refine one. A kind added outside the
+     * configuration violates the rule.</li>
+     * <li>A class that is neither an interface nor a {@code Throwable} implements no member of a
+     * family. An interface is exempt, so a refinement passes.</li>
+     * </ul>
+     * Markers are matched by binary name, so a marker that lives in a dependency jar works.
+     */
+    EXCEPTION_MARKERS(Scope.PRODUCTION, false),
+
+    /**
+     * Throwables should be {@code final} and declare a {@code private static final long}
+     * {@code serialVersionUID}. Examines production classes and is on by default. Every
+     * {@code Throwable} in the namespace is selected, so an abstract base exception fails the first
+     * half and has to be excluded. Its subclasses then fail {@link #EXCEPTION_HIERARCHY} unless that
+     * rule is disabled or they are excluded from it too. A field with another type or weaker modifiers,
+     * such as a package-private one, violates the rule, and a missing field gets a different message
+     * from a misdeclared one. An inherited {@code serialVersionUID} does not count.
+     */
+    EXCEPTION_SERIALIZATION(Scope.PRODUCTION, true),
+
+    /**
      * Final classes should not declare protected fields or methods. Examines production classes and is
      * on by default. A class counts as final when its class file says so, which includes records and
      * plain enums but not an enum whose constants have bodies. Static members are checked and
