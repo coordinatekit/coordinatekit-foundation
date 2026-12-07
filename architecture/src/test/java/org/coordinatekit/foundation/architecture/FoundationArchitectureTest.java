@@ -27,10 +27,12 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import org.coordinatekit.foundation.architecture.fixtures.CompliantCommand;
 import org.coordinatekit.foundation.architecture.fixtures.ConfigurationFailure;
 import org.coordinatekit.foundation.architecture.fixtures.DesktopUser;
+import org.coordinatekit.foundation.architecture.fixtures.ExtendsCustomException;
 import org.coordinatekit.foundation.architecture.fixtures.FixtureFailure;
 import org.coordinatekit.foundation.architecture.fixtures.FixtureVersionProvider;
 import org.coordinatekit.foundation.architecture.fixtures.InputFailure;
 import org.coordinatekit.foundation.architecture.fixtures.NoMarkerException;
+import org.coordinatekit.foundation.architecture.fixtures.NonFinalException;
 import org.coordinatekit.foundation.architecture.fixtures.NonPublicFixtures;
 import org.coordinatekit.foundation.architecture.fixtures.OtherVersionProviderCommand;
 import org.coordinatekit.foundation.architecture.fixtures.PrintingRecord;
@@ -86,6 +88,8 @@ class FoundationArchitectureTest {
     private static final String EXACTLY_ONE_MARKER = ExceptionRules.markers(Set.of("a.Marker"), null)
             .get(0)
             .getDescription();
+    private static final String EXCEPTION_HIERARCHY = ExceptionRules.hierarchy().getDescription();
+    private static final String EXCEPTION_SERIALIZATION = ExceptionRules.serialization().getDescription();
     private static final String MARKER = InputFailure.class.getName();
     private static final String PACKAGE_CYCLES = PackageCycleRules.packageCycles(CyclicRoot.class.getPackageName())
             .getDescription();
@@ -243,13 +247,9 @@ class FoundationArchitectureTest {
     }
 
     static Stream<MarkerSetupParameters> build__disabledExceptionMarkersNeedsNoMarkers() {
-        return Stream.of(
-                new MarkerSetupParameters("enabled", builder -> builder.enable(Rule.EXCEPTION_MARKERS)),
-                new MarkerSetupParameters("base named", builder -> builder.exceptionMarkerBase(BASE)),
-                new MarkerSetupParameters(
-                        "enabled and base named",
-                        builder -> builder.enable(Rule.EXCEPTION_MARKERS).exceptionMarkerBase(BASE)
-                )
+        return Stream.concat(
+                build__exceptionMarkersRuleWithoutMarkersFails(),
+                Stream.of(new MarkerSetupParameters("markers set", builder -> builder.exceptionMarkers(MARKER)))
         );
     }
 
@@ -325,6 +325,23 @@ class FoundationArchitectureTest {
         // ACT //
         // ASSERT //
         assertDoesNotThrow(() -> architecture.check(Fixtures.of(), Fixtures.of()));
+    }
+
+    @Test
+    void check__exceptionShapeRulesRunByDefault() {
+        // ARRANGE //
+        FoundationArchitecture architecture = newBuilder().build();
+
+        // ACT //
+        String message = failure(
+                architecture,
+                Fixtures.of(NonFinalException.class, ExtendsCustomException.class),
+                Fixtures.of()
+        );
+
+        // ASSERT //
+        assertTrue(message.contains("Rule: " + EXCEPTION_HIERARCHY), message);
+        assertTrue(message.contains("Rule: " + EXCEPTION_SERIALIZATION), message);
     }
 
     @Test
