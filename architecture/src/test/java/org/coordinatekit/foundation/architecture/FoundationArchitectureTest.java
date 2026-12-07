@@ -25,16 +25,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import org.coordinatekit.foundation.architecture.fixtures.CompliantCommand;
+import org.coordinatekit.foundation.architecture.fixtures.ConfigurationFailure;
 import org.coordinatekit.foundation.architecture.fixtures.DesktopUser;
+import org.coordinatekit.foundation.architecture.fixtures.FixtureFailure;
 import org.coordinatekit.foundation.architecture.fixtures.FixtureVersionProvider;
+import org.coordinatekit.foundation.architecture.fixtures.InputFailure;
+import org.coordinatekit.foundation.architecture.fixtures.NoMarkerException;
 import org.coordinatekit.foundation.architecture.fixtures.NonPublicFixtures;
 import org.coordinatekit.foundation.architecture.fixtures.OtherVersionProviderCommand;
 import org.coordinatekit.foundation.architecture.fixtures.PrintingRecord;
 import org.coordinatekit.foundation.architecture.fixtures.PublicClassTest;
 import org.coordinatekit.foundation.architecture.fixtures.PublicEnumTest;
 import org.coordinatekit.foundation.architecture.fixtures.PublicRecord;
+import org.coordinatekit.foundation.architecture.fixtures.RogueFailure;
 import org.coordinatekit.foundation.architecture.fixtures.StackTracePrinter;
 import org.coordinatekit.foundation.architecture.fixtures.SystemOutPrinter;
+import org.coordinatekit.foundation.architecture.fixtures.ValidException;
 import org.coordinatekit.foundation.architecture.fixtures.cycles.cyclic.CyclicRoot;
 import org.coordinatekit.foundation.architecture.fixtures.cycles.cyclic.child.CyclicChild;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +49,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -61,6 +69,8 @@ class FoundationArchitectureTest {
 
     record BlankReasonParameters(String name, @Nullable String reason) {}
 
+    record MarkerSetupParameters(String name, UnaryOperator<FoundationArchitecture.Builder> setup) {}
+
     record RootParameters(String name, boolean inProduction) {}
 
     record ScopeParameters(
@@ -72,6 +82,11 @@ class FoundationArchitectureTest {
     ) {}
 
     private static final String ADDED_RULE_DESCRIPTION = "Production classes should be named Zzz";
+    private static final String BASE = FixtureFailure.class.getName();
+    private static final String EXACTLY_ONE_MARKER = ExceptionRules.markers(Set.of("a.Marker"), null)
+            .get(0)
+            .getDescription();
+    private static final String MARKER = InputFailure.class.getName();
     private static final String PACKAGE_CYCLES = PackageCycleRules.packageCycles(CyclicRoot.class.getPackageName())
             .getDescription();
     private static final String PICOCLI_COMMANDS_CONFIGURED = PicocliRules
@@ -225,6 +240,67 @@ class FoundationArchitectureTest {
         assertDoesNotThrow(
                 () -> architecture.check(Fixtures.of(NonPublicFixtures.PACKAGE_PRIVATE_RECORD), Fixtures.of())
         );
+    }
+
+    static Stream<MarkerSetupParameters> build__disabledExceptionMarkersNeedsNoMarkers() {
+        return Stream.of(
+                new MarkerSetupParameters("enabled", builder -> builder.enable(Rule.EXCEPTION_MARKERS)),
+                new MarkerSetupParameters("base named", builder -> builder.exceptionMarkerBase(BASE)),
+                new MarkerSetupParameters(
+                        "enabled and base named",
+                        builder -> builder.enable(Rule.EXCEPTION_MARKERS).exceptionMarkerBase(BASE)
+                )
+        );
+    }
+
+    @MethodSource
+    @ParameterizedTest
+    void build__disabledExceptionMarkersNeedsNoMarkers(MarkerSetupParameters parameters) {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = parameters.setup()
+                .apply(newBuilder().disable(Rule.EXCEPTION_MARKERS, "no markers yet"));
+
+        // ACT //
+        FoundationArchitecture architecture = assertDoesNotThrow(builder::build, parameters.name());
+
+        // ASSERT //
+        assertDoesNotThrow(() -> architecture.check(Fixtures.of(NoMarkerException.class), Fixtures.of()));
+    }
+
+    @Test
+    void build__exceptionMarkersAloneBuilds() {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = newBuilder().exceptionMarkers(MARKER);
+
+        // ACT //
+        // ASSERT //
+        assertDoesNotThrow(builder::build);
+    }
+
+    static Stream<MarkerSetupParameters> build__exceptionMarkersRuleWithoutMarkersFails() {
+        return Stream.of(
+                new MarkerSetupParameters("enabled", builder -> builder.enable(Rule.EXCEPTION_MARKERS)),
+                new MarkerSetupParameters("base named", builder -> builder.exceptionMarkerBase(BASE)),
+                new MarkerSetupParameters(
+                        "enabled and base named",
+                        builder -> builder.enable(Rule.EXCEPTION_MARKERS).exceptionMarkerBase(BASE)
+                )
+        );
+    }
+
+    @MethodSource
+    @ParameterizedTest
+    void build__exceptionMarkersRuleWithoutMarkersFails(MarkerSetupParameters parameters) {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = parameters.setup().apply(newBuilder());
+
+        // ACT //
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, builder::build, parameters.name());
+
+        // ASSERT //
+        assertTrue(thrown.getMessage().contains("exceptionMarkers must be called"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("EXCEPTION_MARKERS is enabled"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("exceptionMarkerBase is set"), thrown.getMessage());
     }
 
     @Test
@@ -579,6 +655,157 @@ class FoundationArchitectureTest {
 
         // ASSERT //
         assertTrue(message.contains(PUBLIC_API_RECORDS), message);
+    }
+
+    @Test
+    void exceptionMarkerBase__addsTheBaseCheck() {
+        // ARRANGE //
+        FoundationArchitecture withoutBase = newBuilder().exceptionMarkers(MARKER).build();
+        FoundationArchitecture withBase = newBuilder().exceptionMarkers(MARKER).exceptionMarkerBase(BASE).build();
+
+        // ACT //
+        String message = failure(withBase, Fixtures.of(RogueFailure.class), Fixtures.of());
+
+        // ASSERT //
+        assertDoesNotThrow(() -> withoutBase.check(Fixtures.of(RogueFailure.class), Fixtures.of()));
+        assertTrue(message.contains(RogueFailure.class.getName()), message);
+    }
+
+    static Stream<BlankClassNameParameters> exceptionMarkerBase__blankName() {
+        return Stream.of(
+                new BlankClassNameParameters("null", null),
+                new BlankClassNameParameters("empty", ""),
+                new BlankClassNameParameters("blank", "  \t")
+        );
+    }
+
+    @MethodSource
+    @ParameterizedTest
+    void exceptionMarkerBase__blankName(BlankClassNameParameters parameters) {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = newBuilder();
+
+        // ACT //
+        IllegalArgumentException thrown = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkerBase(parameters.className()),
+                parameters.name()
+        );
+
+        // ASSERT //
+        assertEquals("A class name is required for exceptionMarkerBase", thrown.getMessage(), parameters.name());
+    }
+
+    @Test
+    void exceptionMarkerBase__lastCallWins() {
+        // ARRANGE //
+        FoundationArchitecture architecture = newBuilder().exceptionMarkers(MARKER)
+                .exceptionMarkerBase("com.example.Unused")
+                .exceptionMarkerBase(BASE)
+                .build();
+
+        // ACT //
+        String message = failure(architecture, Fixtures.of(RogueFailure.class), Fixtures.of());
+
+        // ASSERT //
+        assertTrue(message.contains(RogueFailure.class.getName()), message);
+    }
+
+    static Stream<BlankClassNameParameters> exceptionMarkers__blankName() {
+        return Stream.of(
+                new BlankClassNameParameters("null", null),
+                new BlankClassNameParameters("empty", ""),
+                new BlankClassNameParameters("blank", "  \t")
+        );
+    }
+
+    @MethodSource
+    @ParameterizedTest
+    void exceptionMarkers__blankName(BlankClassNameParameters parameters) {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = newBuilder();
+
+        // ACT //
+        IllegalArgumentException alone = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkers(parameters.className()),
+                parameters.name()
+        );
+        IllegalArgumentException among = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkers(MARKER, parameters.className()),
+                parameters.name()
+        );
+
+        // ASSERT //
+        assertEquals("A non-blank marker name is required for exceptionMarkers", alone.getMessage(), parameters.name());
+        assertEquals("A non-blank marker name is required for exceptionMarkers", among.getMessage(), parameters.name());
+    }
+
+    @Test
+    void exceptionMarkers__duplicateName() {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = newBuilder();
+
+        // ACT //
+        IllegalArgumentException duplicate = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkers(MARKER, MARKER)
+        );
+        IllegalArgumentException blankFirst = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkers(MARKER, MARKER, " ")
+        );
+
+        // ASSERT //
+        assertEquals("Marker names passed to exceptionMarkers must be distinct", duplicate.getMessage());
+        assertEquals("A non-blank marker name is required for exceptionMarkers", blankFirst.getMessage());
+    }
+
+    @Test
+    void exceptionMarkers__lastCallWins() {
+        // ARRANGE //
+        FoundationArchitecture architecture = newBuilder().exceptionMarkers(InputFailure.class.getName())
+                .exceptionMarkers(ConfigurationFailure.class.getName())
+                .build();
+
+        // ACT //
+        String message = failure(architecture, Fixtures.of(ValidException.class), Fixtures.of());
+
+        // ASSERT //
+        assertTrue(message.contains("Rule: " + EXACTLY_ONE_MARKER), message);
+        assertTrue(message.contains(ValidException.class.getName() + " implements no exception marker"), message);
+    }
+
+    @Test
+    void exceptionMarkers__noNames() {
+        // ARRANGE //
+        FoundationArchitecture.Builder builder = newBuilder();
+
+        // ACT //
+        IllegalArgumentException thrown = assertThrows(
+                IllegalArgumentException.class,
+                () -> builder.exceptionMarkers()
+        );
+
+        // ASSERT //
+        assertEquals("At least one marker name is required for exceptionMarkers", thrown.getMessage());
+    }
+
+    @Test
+    void exceptionMarkers__turnsTheRuleOn() {
+        // ARRANGE //
+        FoundationArchitecture off = newBuilder().build();
+        FoundationArchitecture on = newBuilder().exceptionMarkers(InputFailure.class.getName()).build();
+
+        // ACT //
+        String message = failure(on, Fixtures.of(NoMarkerException.class), Fixtures.of());
+
+        // ASSERT //
+        assertDoesNotThrow(() -> off.check(Fixtures.of(NoMarkerException.class), Fixtures.of()));
+        assertTrue(message.contains("Rule: " + EXACTLY_ONE_MARKER), message);
+        assertTrue(message.contains(NoMarkerException.class.getName()), message);
+        assertDoesNotThrow(() -> on.check(Fixtures.of(ValidException.class), Fixtures.of()));
     }
 
     @Test

@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -82,6 +83,13 @@ import java.util.TreeSet;
  * {@link IllegalArgumentException}.
  *
  * <p>
+ * {@link Rule#EXCEPTION_MARKERS} is off until a module names the marker interfaces its exceptions
+ * implement, by binary name, through {@link Builder#exceptionMarkers(String...)}. That call also
+ * turns the rule on. {@link Builder#exceptionMarkerBase(String)} adds the interface every marker
+ * extends, which switches on a check that keeps the markers in shape. Enabling the rule, or naming
+ * a base, without naming markers fails in {@link Builder#build()}.
+ *
+ * <p>
  * Before any rule runs, the decider checks that each class set comes from a single classpath root,
  * the directory or jar its class files were read from, and fails at once if one set spans several.
  * The import is scoped to the classpath and not to the module, so it finds every class under the
@@ -122,6 +130,8 @@ public final class FoundationArchitecture {
     private final @Nullable String commandVersionProvider;
     private final Map<Rule, String> disabled;
     private final Set<Rule> enabled;
+    private final @Nullable String exceptionMarkerBase;
+    private final Set<String> exceptionMarkers;
     private final Map<Rule, List<ClassNamePattern>> exclusions;
     private final String namespace;
     private final List<ClassNamePattern> namespaceExclusions;
@@ -132,6 +142,8 @@ public final class FoundationArchitecture {
         commandVersionProvider = builder.commandVersionProvider;
         disabled = new EnumMap<>(builder.disabled);
         enabled = EnumSet.copyOf(builder.enabled);
+        exceptionMarkerBase = builder.exceptionMarkerBase;
+        exceptionMarkers = Set.copyOf(builder.exceptionMarkers);
         exclusions = new EnumMap<>(Rule.class);
         builder.exclusions.forEach((rule, patterns) -> exclusions.put(rule, List.copyOf(patterns)));
         namespace = builder.namespace;
@@ -153,6 +165,9 @@ public final class FoundationArchitecture {
             case CONSTANT_NAMING -> List.of(JavaRules.constantNaming());
             case DEPRECATED_API -> List.of(JavaRules.deprecatedApi());
             case DISABLED_TESTS -> JUnitRules.disabledTests();
+            case EXCEPTION_HIERARCHY -> List.of(ExceptionRules.hierarchy());
+            case EXCEPTION_MARKERS -> ExceptionRules.markers(exceptionMarkers, exceptionMarkerBase);
+            case EXCEPTION_SERIALIZATION -> List.of(ExceptionRules.serialization());
             case FINAL_CLASS_PROTECTED_MEMBERS -> List.of(JavaRules.finalClassProtectedMembers());
             case FORBIDDEN_IMPORTS -> JavaRules.forbiddenImports();
             case GENERIC_EXCEPTIONS -> List.of(JavaRules.genericExceptions());
@@ -392,6 +407,8 @@ public final class FoundationArchitecture {
         private @Nullable String commandVersionProvider;
         private final Map<Rule, String> disabled = new EnumMap<>(Rule.class);
         private final Set<Rule> enabled = EnumSet.noneOf(Rule.class);
+        private @Nullable String exceptionMarkerBase;
+        private Set<String> exceptionMarkers = Set.of();
         private final Map<Rule, List<ClassNamePattern>> exclusions = new EnumMap<>(Rule.class);
         private final String namespace;
         private final List<ClassNamePattern> namespaceExclusions = new ArrayList<>();
@@ -438,9 +455,23 @@ public final class FoundationArchitecture {
         /**
          * Builds a configuration from the current settings.
          *
+         * <p>
+         * Enabling {@link Rule#EXCEPTION_MARKERS} or naming a base with
+         * {@link #exceptionMarkerBase(String)} without a call to {@link #exceptionMarkers(String...)}
+         * leaves the rule with nothing to check, so the build fails. A disabled rule needs no markers.
+         *
          * @return a configuration that is unaffected by later calls on this builder
+         * @throws IllegalStateException if {@link Rule#EXCEPTION_MARKERS} is enabled, or a base is named,
+         *         and no markers are
          */
         public FoundationArchitecture build() {
+            if (exceptionMarkers.isEmpty() && !disabled.containsKey(Rule.EXCEPTION_MARKERS)
+                    && (enabled.contains(Rule.EXCEPTION_MARKERS) || exceptionMarkerBase != null)) {
+                throw new IllegalStateException(
+                        "exceptionMarkers must be called to name the exception markers before building, "
+                                + "because EXCEPTION_MARKERS is enabled or exceptionMarkerBase is set"
+                );
+            }
             return new FoundationArchitecture(this);
         }
 
@@ -489,12 +520,69 @@ public final class FoundationArchitecture {
          *
          * <p>
          * A rule that is on by default is unaffected, so this call has no effect on it.
+         * {@link Rule#EXCEPTION_MARKERS} also needs its markers, and {@link #build()} fails without a call
+         * to {@link #exceptionMarkers(String...)}.
          *
          * @param rule the rule to turn on
          * @return this builder
          */
         public Builder enable(Rule rule) {
             enabled.add(rule);
+            return this;
+        }
+
+        /**
+         * Names the interface that every exception marker extends.
+         *
+         * <p>
+         * The base is optional. With it, {@link Rule#EXCEPTION_MARKERS} also requires each marker to extend
+         * it and allows no other interface to extend it unless that interface refines a marker. This call
+         * does not turn the rule on, and {@link #build()} fails unless {@link #exceptionMarkers(String...)}
+         * is called too. A later call replaces an earlier one.
+         *
+         * @param className the binary name of the base interface, such as
+         *        {@code com.example.failure.ExampleFailure}
+         * @return this builder
+         * @throws IllegalArgumentException if the name is null, empty, or blank
+         */
+        public Builder exceptionMarkerBase(@Nullable String className) {
+            if (className == null || className.isBlank()) {
+                throw new IllegalArgumentException("A class name is required for exceptionMarkerBase");
+            }
+            exceptionMarkerBase = className;
+            return this;
+        }
+
+        /**
+         * Names the marker interfaces that exceptions implement, and turns on
+         * {@link Rule#EXCEPTION_MARKERS}.
+         *
+         * <p>
+         * Each throwable must then implement exactly one most specific marker, and no class other than a
+         * throwable or an interface may implement one. A later call replaces an earlier one, and the rule
+         * stays off if it is disabled.
+         *
+         * @param classNames the binary names of the markers, such as
+         *        {@code com.example.failure.InputFailure}
+         * @return this builder
+         * @throws IllegalArgumentException if no name is given, a name is null, empty, or blank, or a name
+         *         is repeated
+         */
+        public Builder exceptionMarkers(String... classNames) {
+            if (classNames == null || classNames.length == 0) {
+                throw new IllegalArgumentException("At least one marker name is required for exceptionMarkers");
+            }
+            for (String className : classNames) {
+                if (className == null || className.isBlank()) {
+                    throw new IllegalArgumentException("A non-blank marker name is required for exceptionMarkers");
+                }
+            }
+            Set<String> distinct = Set.copyOf(Arrays.asList(classNames));
+            if (distinct.size() != classNames.length) {
+                throw new IllegalArgumentException("Marker names passed to exceptionMarkers must be distinct");
+            }
+            exceptionMarkers = distinct;
+            enabled.add(Rule.EXCEPTION_MARKERS);
             return this;
         }
 
