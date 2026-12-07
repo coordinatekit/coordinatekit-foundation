@@ -24,21 +24,31 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.coordinatekit.foundation.architecture.fixtures.ConfigurationFailure;
 import org.coordinatekit.foundation.architecture.fixtures.EnvironmentFailure;
+import org.coordinatekit.foundation.architecture.fixtures.ExtendsCheckedJdkException;
 import org.coordinatekit.foundation.architecture.fixtures.ExtendsCustomException;
+import org.coordinatekit.foundation.architecture.fixtures.ExtendsErrorThrowable;
 import org.coordinatekit.foundation.architecture.fixtures.ExtendsExceptionDirectlyException;
+import org.coordinatekit.foundation.architecture.fixtures.ExtendsIllegalStateException;
 import org.coordinatekit.foundation.architecture.fixtures.FixtureFailure;
+import org.coordinatekit.foundation.architecture.fixtures.InheritedSerialVersionUidException;
 import org.coordinatekit.foundation.architecture.fixtures.InputFailure;
+import org.coordinatekit.foundation.architecture.fixtures.InstanceSerialVersionUidException;
+import org.coordinatekit.foundation.architecture.fixtures.IntSerialVersionUidException;
 import org.coordinatekit.foundation.architecture.fixtures.MalformedInputFailure;
 import org.coordinatekit.foundation.architecture.fixtures.MissingInputFailure;
 import org.coordinatekit.foundation.architecture.fixtures.MissingSerialVersionUidException;
+import org.coordinatekit.foundation.architecture.fixtures.NestedRefinementException;
 import org.coordinatekit.foundation.architecture.fixtures.NoMarkerException;
 import org.coordinatekit.foundation.architecture.fixtures.NonFinalException;
+import org.coordinatekit.foundation.architecture.fixtures.NonFinalSerialVersionUidException;
+import org.coordinatekit.foundation.architecture.fixtures.NonFinalWithoutSerialVersionUidException;
 import org.coordinatekit.foundation.architecture.fixtures.NonThrowableWithMarker;
 import org.coordinatekit.foundation.architecture.fixtures.OrphanFailure;
 import org.coordinatekit.foundation.architecture.fixtures.PackagePrivateSerialVersionUidException;
 import org.coordinatekit.foundation.architecture.fixtures.PlainClass;
 import org.coordinatekit.foundation.architecture.fixtures.RefinedMarkerException;
 import org.coordinatekit.foundation.architecture.fixtures.RogueFailure;
+import org.coordinatekit.foundation.architecture.fixtures.TruncatedInputFailure;
 import org.coordinatekit.foundation.architecture.fixtures.TwoMarkersException;
 import org.coordinatekit.foundation.architecture.fixtures.TwoRefinementsException;
 import org.coordinatekit.foundation.architecture.fixtures.ValidException;
@@ -66,6 +76,12 @@ class ExceptionRulesTest {
             ConfigurationFailure.class,
             EnvironmentFailure.class,
             InputFailure.class
+    );
+    private static final Set<String> MARKERS_WITH_ORPHAN = names(
+            ConfigurationFailure.class,
+            EnvironmentFailure.class,
+            InputFailure.class,
+            OrphanFailure.class
     );
 
     record FactoryParameters(String name, Supplier<List<ArchRule>> rules, List<String> descriptions) {}
@@ -124,7 +140,16 @@ class ExceptionRulesTest {
                 NoMarkerException.class,
                 TwoMarkersException.class,
                 RefinedMarkerException.class,
-                TwoRefinementsException.class
+                TwoRefinementsException.class,
+                NestedRefinementException.class,
+                ExtendsErrorThrowable.class,
+                ExtendsIllegalStateException.class,
+                ExtendsCheckedJdkException.class,
+                IntSerialVersionUidException.class,
+                InstanceSerialVersionUidException.class,
+                NonFinalSerialVersionUidException.class,
+                InheritedSerialVersionUidException.class,
+                NonFinalWithoutSerialVersionUidException.class
         );
     }
 
@@ -175,6 +200,21 @@ class ExceptionRulesTest {
                         List.of(ExtendsCustomException.class)
                 ),
                 new RuleParameters(
+                        "extending an error violates",
+                        List.of(ExtendsErrorThrowable.class),
+                        List.of(ExtendsErrorThrowable.class)
+                ),
+                new RuleParameters(
+                        "a JDK exception below RuntimeException passes",
+                        List.of(ExtendsIllegalStateException.class),
+                        List.of()
+                ),
+                new RuleParameters(
+                        "a checked JDK exception passes",
+                        List.of(ExtendsCheckedJdkException.class),
+                        List.of()
+                ),
+                new RuleParameters(
                         "a class that is not a throwable is not selected",
                         List.of(PlainClass.class),
                         List.of()
@@ -182,7 +222,12 @@ class ExceptionRulesTest {
                 new RuleParameters(
                         "only the violating exceptions are named",
                         plus(exceptions(), PlainClass.class, NonThrowableWithMarker.class),
-                        List.of(ExtendsExceptionDirectlyException.class, ExtendsCustomException.class)
+                        List.of(
+                                ExtendsExceptionDirectlyException.class,
+                                ExtendsCustomException.class,
+                                ExtendsErrorThrowable.class,
+                                InheritedSerialVersionUidException.class
+                        )
                 )
         );
     }
@@ -213,12 +258,6 @@ class ExceptionRulesTest {
     }
 
     static Stream<MarkerParameters> markers() {
-        Set<String> withOrphan = names(
-                ConfigurationFailure.class,
-                EnvironmentFailure.class,
-                InputFailure.class,
-                OrphanFailure.class
-        );
         return Stream.of(
                 new MarkerParameters("one marker passes", MARKERS, null, List.of(ValidException.class), List.of()),
                 new MarkerParameters(
@@ -233,6 +272,20 @@ class ExceptionRulesTest {
                         MARKERS,
                         null,
                         List.of(RefinedMarkerException.class),
+                        List.of()
+                ),
+                new MarkerParameters(
+                        "a second-level refinement of a marker passes",
+                        MARKERS,
+                        null,
+                        List.of(NestedRefinementException.class),
+                        List.of()
+                ),
+                new MarkerParameters(
+                        "with a base, a second-level refinement of a marker passes",
+                        MARKERS,
+                        BASE,
+                        List.of(NestedRefinementException.class),
                         List.of()
                 ),
                 new MarkerParameters(
@@ -278,6 +331,13 @@ class ExceptionRulesTest {
                         List.of()
                 ),
                 new MarkerParameters(
+                        "a second-level refinement interface is exempt from the non-throwable check",
+                        MARKERS,
+                        null,
+                        List.of(TruncatedInputFailure.class),
+                        List.of()
+                ),
+                new MarkerParameters(
                         "without a base, an interface that extends it is not selected",
                         MARKERS,
                         null,
@@ -293,7 +353,8 @@ class ExceptionRulesTest {
                                 ConfigurationFailure.class,
                                 EnvironmentFailure.class,
                                 MalformedInputFailure.class,
-                                MissingInputFailure.class
+                                MissingInputFailure.class,
+                                TruncatedInputFailure.class
                         ),
                         List.of()
                 ),
@@ -313,7 +374,7 @@ class ExceptionRulesTest {
                 ),
                 new MarkerParameters(
                         "with a base, a marker that does not extend it violates",
-                        withOrphan,
+                        MARKERS_WITH_ORPHAN,
                         BASE,
                         List.of(OrphanFailure.class),
                         List.of(OrphanFailure.class)
@@ -338,6 +399,7 @@ class ExceptionRulesTest {
                                 EnvironmentFailure.class,
                                 MalformedInputFailure.class,
                                 MissingInputFailure.class,
+                                TruncatedInputFailure.class,
                                 RogueFailure.class
                         ),
                         List.of(
@@ -365,15 +427,8 @@ class ExceptionRulesTest {
     @Test
     void markers__detailNamesTheBaseProblem() {
         // ARRANGE //
-        Set<String> withOrphan = names(
-                ConfigurationFailure.class,
-                EnvironmentFailure.class,
-                InputFailure.class,
-                OrphanFailure.class
-        );
-
         // ACT //
-        String orphan = details(ExceptionRules.markers(withOrphan, BASE), OrphanFailure.class);
+        String orphan = details(ExceptionRules.markers(MARKERS_WITH_ORPHAN, BASE), OrphanFailure.class);
         String rogue = details(ExceptionRules.markers(MARKERS, BASE), RogueFailure.class);
 
         // ASSERT //
@@ -452,6 +507,31 @@ class ExceptionRulesTest {
                         List.of(PackagePrivateSerialVersionUidException.class)
                 ),
                 new RuleParameters(
+                        "a serialVersionUID typed int violates",
+                        List.of(IntSerialVersionUidException.class),
+                        List.of(IntSerialVersionUidException.class)
+                ),
+                new RuleParameters(
+                        "an instance serialVersionUID violates",
+                        List.of(InstanceSerialVersionUidException.class),
+                        List.of(InstanceSerialVersionUidException.class)
+                ),
+                new RuleParameters(
+                        "a non-final serialVersionUID violates",
+                        List.of(NonFinalSerialVersionUidException.class),
+                        List.of(NonFinalSerialVersionUidException.class)
+                ),
+                new RuleParameters(
+                        "an inherited serialVersionUID does not count",
+                        List.of(InheritedSerialVersionUidException.class),
+                        List.of(InheritedSerialVersionUidException.class)
+                ),
+                new RuleParameters(
+                        "a non-final exception with no serialVersionUID violates",
+                        List.of(NonFinalWithoutSerialVersionUidException.class),
+                        List.of(NonFinalWithoutSerialVersionUidException.class)
+                ),
+                new RuleParameters(
                         "a class that is not a throwable is not selected",
                         List.of(PlainClass.class),
                         List.of()
@@ -462,7 +542,12 @@ class ExceptionRulesTest {
                         List.of(
                                 NonFinalException.class,
                                 MissingSerialVersionUidException.class,
-                                PackagePrivateSerialVersionUidException.class
+                                PackagePrivateSerialVersionUidException.class,
+                                IntSerialVersionUidException.class,
+                                InstanceSerialVersionUidException.class,
+                                NonFinalSerialVersionUidException.class,
+                                InheritedSerialVersionUidException.class,
+                                NonFinalWithoutSerialVersionUidException.class
                         )
                 )
         );
@@ -488,10 +573,12 @@ class ExceptionRulesTest {
         String nonFinal = details(rules, NonFinalException.class);
         String missing = details(rules, MissingSerialVersionUidException.class);
         String weak = details(rules, PackagePrivateSerialVersionUidException.class);
+        String both = details(rules, NonFinalWithoutSerialVersionUidException.class);
 
         // ASSERT //
         assertTrue(nonFinal.contains("is not final"), nonFinal);
         assertTrue(missing.contains("declares no serialVersionUID"), missing);
         assertTrue(weak.contains("declares a serialVersionUID that is not private static final long"), weak);
+        assertTrue(both.contains("is not final and declares no serialVersionUID"), both);
     }
 }
