@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-07
+
+### Features
+
+- enforce exception shape and marker rules ([#84](https://github.com/coordinatekit/coordinatekit-foundation/pull/84))
+- sort tabs alphabetically by display name ([#74](https://github.com/coordinatekit/coordinatekit-foundation/pull/74))
+
+### Build
+
+- bump com.diffplug.spotless from 8.11.0 to 8.12.0 ([#77](https://github.com/coordinatekit/coordinatekit-foundation/pull/77))
+- bump gradle-wrapper from 9.9.1 to 9.9.2 ([#78](https://github.com/coordinatekit/coordinatekit-foundation/pull/78))
+- remove duplicated pitest jvmArgs block ([fd17e03ada1abc1](https://github.com/coordinatekit/coordinatekit-foundation/commit/fd17e03ada1abc153cdf355a26c769f73c747a28))
+- add pitest mutation testing ([#75](https://github.com/coordinatekit/coordinatekit-foundation/pull/75))
+
+[0.5.0]: https://github.com/coordinatekit/coordinatekit-foundation/releases/tag/v0.5.0
+
 ## [0.4.0] - 2026-11-26
 
 ### Features
