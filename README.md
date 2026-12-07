@@ -34,6 +34,8 @@ FoundationArchitecture.builder(ArchitectureTest.class)
         .disable(Rule.PUBLIC_API_RECORDS, "records are package-private by design here")
         .enable(Rule.PACKAGE_CYCLES)
         .commandVersionProvider("com.example.cli.ExampleVersionProvider")
+        .exceptionMarkers("com.example.widgets.InputFailure", "com.example.widgets.StateFailure")
+        .exceptionMarkerBase("com.example.widgets.WidgetFailure")
         .build()
         .check();
 ```

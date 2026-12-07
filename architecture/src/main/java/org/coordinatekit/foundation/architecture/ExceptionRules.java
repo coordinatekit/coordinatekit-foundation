@@ -41,12 +41,13 @@ import java.util.function.Function;
  * Every {@link Throwable} in the namespace is selected, so no rule here names a package. The
  * markers are given by binary name, so a module's marker interfaces need not be on this module's
  * classpath. The rules under {@link Rule#EXCEPTION_MARKERS} share one vocabulary. A marker is an
- * interface the module names. A refinement is an interface with a marker among its own
- * superinterfaces. A family is the markers and refinements a class implements, and its most
- * specific members are the ones that no other member extends. For {@code InputFailure}, a marker,
- * and {@code MalformedInputFailure}, a refinement of it, a class that implements
- * {@code MalformedInputFailure} has both in its family and one most specific member. Every rule is
- * created with {@code allowEmptyShould(true)}, so a module with no exceptions passes.
+ * interface the module names. A refinement is an interface with a marker among its superinterfaces,
+ * directly or through another interface. A family is the markers and refinements a class
+ * implements, and its most specific members are the ones that no other member extends. For
+ * {@code InputFailure}, a marker, and {@code MalformedInputFailure}, a refinement of it, a class
+ * that implements {@code MalformedInputFailure} has both in its family and one most specific
+ * member. Every rule is created with {@code allowEmptyShould(true)}, so a module with no exceptions
+ * passes.
  */
 final class ExceptionRules {
     private static final String SERIAL_VERSION_UID = "serialVersionUID";
@@ -291,7 +292,8 @@ final class ExceptionRules {
     }
 
     /**
-     * Returns whether an interface has a marker among its own superinterfaces.
+     * Returns whether an interface has a marker among its superinterfaces, directly or through another
+     * interface.
      *
      * @param type the interface to look at
      * @param markers the binary names of the markers

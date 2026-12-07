@@ -70,8 +70,10 @@ public enum Rule {
      * production classes and is on by default. A JDK exception is a class in a {@code java.} package
      * that is assignable to {@code Exception}, so {@code RuntimeException} and
      * {@code IllegalStateException} pass, and a class that extends {@code Exception} itself, another
-     * custom exception, or {@code Error} violates the rule. Every {@code Throwable} in the namespace is
-     * selected, so a base class shared by several exceptions has to be excluded or converted.
+     * custom exception, or {@code Error} violates the rule. A base class shared by several exceptions
+     * passes, because it extends a JDK exception, but each of its subclasses fails, because its
+     * superclass is a custom exception. A module with a shared base disables the rule with a reason or
+     * excludes the subclasses.
      */
     EXCEPTION_HIERARCHY(Scope.PRODUCTION, true),
 
@@ -81,8 +83,8 @@ public enum Rule {
      * markers. {@link FoundationArchitecture.Builder#exceptionMarkers(String...)} names them and turns
      * the rule on, and {@link FoundationArchitecture.Builder#exceptionMarkerBase(String)} adds the
      * second check below. A marker family is made of the interfaces a class implements that are markers
-     * or refine one, a refinement being an interface with a marker among its own superinterfaces. Up to
-     * three rules sit under this constant:
+     * or refine one, a refinement being an interface with a marker among its superinterfaces, directly
+     * or through another interface. Up to three rules sit under this constant:
      * <ul>
      * <li>Every {@code Throwable} has exactly one most specific member of its family, the one no other
      * member extends. A marker plus a refinement of it passes, two refinements of the same marker fail,
@@ -101,9 +103,10 @@ public enum Rule {
      * Throwables should be {@code final} and declare a {@code private static final long}
      * {@code serialVersionUID}. Examines production classes and is on by default. Every
      * {@code Throwable} in the namespace is selected, so an abstract base exception fails the first
-     * half and has to be excluded. A field with another type or weaker modifiers, such as a
-     * package-private one, violates the rule, and a missing field is reported separately from a
-     * misdeclared one. An inherited {@code serialVersionUID} does not count.
+     * half and has to be excluded. Its subclasses then fail {@link #EXCEPTION_HIERARCHY} unless that
+     * rule is disabled or they are excluded from it too. A field with another type or weaker modifiers,
+     * such as a package-private one, violates the rule, and a missing field gets a different message
+     * from a misdeclared one. An inherited {@code serialVersionUID} does not count.
      */
     EXCEPTION_SERIALIZATION(Scope.PRODUCTION, true),
 
