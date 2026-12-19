@@ -35,7 +35,7 @@ JDK 21, Gradle through the wrapper.
 ./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
 ```
 
-Run `pre-commit install` once per clone. The hooks run prettier, `./gradlew spotlessApply`, and `./gradlew check` before every commit, and enforce Conventional Commits on the message. A commit is slow and arrives pre-verified.
+Run `pre-commit install` once per clone. The hooks run prettier, `./gradlew spotlessApply`, and `./gradlew check` before every commit, and commitlint enforces Conventional Commits on the message. A scope is optional but must be a module name from `settings.gradle`, and header and body lines stop at 100 characters. A commit is slow and arrives pre-verified.
 
 ## Build layout
 
@@ -71,6 +71,6 @@ Every plugin module tests its plugin through TestKit builds as well as `ProjectB
 
 ## CI and releases
 
-Pull requests run tests with a JaCoCo coverage comment, Javadoc, and Spotless. The Spotless job applies formatting and pushes a `style:` commit on same-repo pull requests, and only checks on forks. The test workflow also mutation-tests the changed classes and comments the results through `coordinatekit/mutation-report`. Pull request titles are linted as Conventional Commits with a lowercase subject. The `mutation-baseline.yml` workflow runs PITest over every module on qualifying pushes to `main`, weekly, and on manual dispatch, and saves the `mutations.xml` reports to the Actions cache as the baseline that pull requests are compared against.
+Pull requests run tests with a JaCoCo coverage comment, Javadoc, and Spotless. The Spotless job applies formatting and pushes a `style:` commit on same-repo pull requests, and only checks on forks. The test workflow also mutation-tests the changed classes and comments the results through `coordinatekit/mutation-report`. Pull request titles are linted by the same commitlint hook and config, except on Dependabot's pull requests. The `mutation-baseline.yml` workflow runs PITest over every module on qualifying pushes to `main`, weekly, and on manual dispatch, and saves the `mutations.xml` reports to the Actions cache as the baseline that pull requests are compared against.
 
 Releasing is the dispatched `release.yml` workflow. Its `Publish deployment` step (`nmcpPublishDeployment`) goes live on Maven Central with no undo, so read RELEASE.md before changing the release or publishing wiring.
