@@ -157,6 +157,7 @@ configure(codeProjects) {
         def processors = Runtime.runtime.availableProcessors()
 
         excludedGroups = ["testkit"]
+        excludedTestClasses = ["*.ArchitectureTest"]
         failWhenNoMutations = !providers.gradleProperty("pitest.targetClasses").present
         junit5PluginVersion = rootProject.libs.pitest.junit5.plugin.get().version
         outputFormats = ["HTML", "XML"]
