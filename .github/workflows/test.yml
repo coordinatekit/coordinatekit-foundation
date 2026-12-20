@@ -54,6 +54,9 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # writeChangedClasses deletes the list when nothing is selected, so hashFiles is empty exactly when there is nothing to mutate.
+      CLASS_LIST: build/mutation-testing/changed-classes.txt
 
     steps:
       - name: Checkout
@@ -73,40 +76,28 @@ jobs:
           cache-read-only: true
 
       - name: Find changed classes
-        id: changed
         if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          ./gradlew writeChangedClasses -PmutationTesting.changedSince=HEAD^1
-          file=build/mutation-testing/changed-classes.txt
-          # The task deletes the file when nothing is selected, so a missing file means there is nothing to mutate.
-          list=
-          list_hash=
-          if [ -f "$file" ]; then
-            list="$GITHUB_WORKSPACE/$file"
-            list_hash=$(sha256sum < "$file" | cut -c1-16)
-          fi
-          {
-            echo "list=$list"
-            echo "list-hash=$list_hash"
-          } >> "$GITHUB_OUTPUT"
+        run: ./gradlew writeChangedClasses -PmutationTesting.changedSince=HEAD^1
 
       - name: Find base commit
         id: base
-        if: steps.changed.outputs.list != ''
+        if: hashFiles(env.CLASS_LIST) != ''
         run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
 
+      # The class list rides along in the entry so that it is never empty, which lets a pull request whose classes are all new on base still save one. A hit writes it back over an identical copy, since the key holds its hash.
       - name: Restore base mutation reports
         id: base-reports
-        if: steps.changed.outputs.list != ''
+        if: hashFiles(env.CLASS_LIST) != ''
         uses: actions/cache/restore@v6
         with:
-          path: ${{ runner.temp }}/mutation-base-reports
-          key: mutation-base-${{ steps.base.outputs.sha }}-${{ steps.changed.outputs.list-hash }}
+          path: |
+            ${{ runner.temp }}/mutation-base/**/build/reports/pitest/mutations.xml
+            ${{ env.CLASS_LIST }}
+          key: mutation-base-${{ steps.base.outputs.sha }}-${{ hashFiles(env.CLASS_LIST) }}
 
       # The tree sits outside the workspace so that its mutations.xml files stay out of the report action's default glob, which would count them as the pull request's and which the action rejects when a file also matches reference-reports.
       - name: Check out base
-        if: steps.changed.outputs.list != '' && steps.base-reports.outputs.cache-hit != 'true'
+        if: hashFiles(env.CLASS_LIST) != '' && steps.base-reports.outputs.cache-hit != 'true'
         run: git worktree add --detach "$RUNNER_TEMP/mutation-base" "$BASE_SHA"
         env:
           BASE_SHA: ${{ steps.base.outputs.sha }}
@@ -114,49 +105,36 @@ jobs:
       # The plugin's classesFile ignores a class the base lacks, so only the modules that exist there run, and a base with none of them runs nothing and still succeeds.
       - name: Run mutation tests on base
         id: base-run
-        if: steps.changed.outputs.list != '' && steps.base-reports.outputs.cache-hit != 'true'
+        if: hashFiles(env.CLASS_LIST) != '' && steps.base-reports.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 20
-        run: |
-          cd "$RUNNER_TEMP/mutation-base"
-          ./gradlew mutationTestChanged "-PmutationTesting.classesFile=$LIST"
-        env:
-          LIST: ${{ steps.changed.outputs.list }}
-
-      # The directory is never empty, so a pull request whose classes are all new on base still saves an entry.
-      - name: Collect base mutation reports
-        if: steps.base-run.outcome == 'success' || steps.base-run.outcome == 'failure'
-        run: |
-          mkdir -p "$RUNNER_TEMP/mutation-base-reports"
-          cp "$LIST" "$RUNNER_TEMP/mutation-base-reports/classes.txt"
-          cd "$RUNNER_TEMP/mutation-base"
-          find . -path '*/build/reports/pitest/mutations.xml' -exec cp --parents {} "$RUNNER_TEMP/mutation-base-reports" \;
-        env:
-          LIST: ${{ steps.changed.outputs.list }}
+        working-directory: ${{ runner.temp }}/mutation-base
+        run: ./gradlew mutationTestChanged "-PmutationTesting.classesFile=$GITHUB_WORKSPACE/$CLASS_LIST"
 
       # A failed base run feeds its partial reports to this run's comment but saves nothing, so the next push tries again.
       - name: Save base mutation reports
         if: steps.base-run.outcome == 'success'
         uses: actions/cache/save@v6
         with:
-          path: ${{ runner.temp }}/mutation-base-reports
+          path: |
+            ${{ runner.temp }}/mutation-base/**/build/reports/pitest/mutations.xml
+            ${{ env.CLASS_LIST }}
           key: ${{ steps.base-reports.outputs.cache-primary-key }}
 
       # PitestLimit runs one pitest task at a time, so each has the runner's cores (the plugin's CI threads default) while compilation stays parallel.
-      - name: Run mutation tests
-        if: github.event_name != 'pull_request' || steps.changed.outputs.list != ''
+      - name: Run mutation tests on the change
+        if: hashFiles(env.CLASS_LIST) != ''
         timeout-minutes: 20
-        run: |
-          if [ "$EVENT" = pull_request ]; then
-            ./gradlew mutationTestChanged -PmutationTesting.changedSince=HEAD^1
-          else
-            ./gradlew pitest
-          fi
-        env:
-          EVENT: ${{ github.event_name }}
+        run: ./gradlew mutationTestChanged -PmutationTesting.changedSince=HEAD^1
 
+      - name: Run mutation tests on every module
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 20
+        run: ./gradlew pitest
+
+      # The base run's reports are read where it wrote them, or where a cache hit put them back.
       - name: Add mutation results to PR
         uses: coordinatekit/mutation-report@main
         continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }} # Fork tokens are read-only
         with:
-          reference-reports: ${{ steps.changed.outputs.list != '' && format('{0}/mutation-base-reports/**/mutations.xml', runner.temp) || '' }}
+          reference-reports: ${{ hashFiles(env.CLASS_LIST) != '' && format('{0}/mutation-base/**/build/reports/pitest/mutations.xml', runner.temp) || '' }}
