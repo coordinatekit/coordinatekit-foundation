@@ -5,12 +5,14 @@
 //
 // changelog-gradle is registered as a plugin under its id, because the root build applies it from
 // its `plugins` block, and a release pull request regenerates CHANGELOG.md with the template that
-// pull request ships. aggregate-javadoc-gradle and version-references-gradle are applied by class,
-// so their sources are only added to compileJava, through its sources and not a source set, so
-// IntelliJ does not see the same directories as two content roots. aggregate-javadoc-gradle may use
-// only the Gradle API and JSpecify, which is all this build gives it; version-references-gradle is
-// the one that also needs JGit, to list the files Git tracks. Neither may use Concordance's
-// annotations, because they are not on this build's classpath.
+// pull request ships. aggregate-javadoc-gradle, mutation-testing-gradle, and
+// version-references-gradle are applied by class, so their sources are only added to compileJava,
+// through its sources and not a source set, so IntelliJ does not see the same directories as two
+// content roots. aggregate-javadoc-gradle may use only the Gradle API and JSpecify.
+// version-references-gradle also needs JGit, to list the files Git tracks, and
+// mutation-testing-gradle needs JGit, to find the changed files, and the PITest plugin, which it
+// configures. None of the three may use Concordance's annotations, because they are not on this
+// build's classpath.
 plugins {
     id "java-gradle-plugin"
 }
@@ -40,11 +42,15 @@ gradlePlugin {
 dependencies {
     implementation libs.gitchangelog.gradle.plugin
     implementation libs.jgit
+    // `implementation`, unlike the module's own `compileOnly`, because this is what puts PITest on
+    // the root build's classpath, in the same classloader as the plugin that configures it.
+    implementation libs.pitest.gradle.plugin
     compileOnly libs.jspecify
 }
 
 tasks.named("compileJava", JavaCompile) {
     source(files(
             "../aggregate-javadoc-gradle/src/main/java",
+            "../mutation-testing-gradle/src/main/java",
             "../version-references-gradle/src/main/java"))
 }

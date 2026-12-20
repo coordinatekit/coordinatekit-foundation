@@ -33,6 +33,7 @@ JDK 21, Gradle through the wrapper.
 ./gradlew aggregateJacocoReport # build/reports/jacoco/aggregateJacocoReport/html/index.html
 ./gradlew aggregateJavadoc      # runs with -Werror; any Javadoc warning is a failure
 ./gradlew pitest                # mutation-test every module with code, on request only
+./gradlew mutationTestChanged -PmutationTesting.changedSince=main  # mutation-test what differs from main
 ./gradlew :cli-brand:pitest     # cli-brand/build/reports/pitest/index.html
 ./gradlew :cli-brand:pitest -PmutationTesting.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
 ```
@@ -45,7 +46,7 @@ The root `build.gradle` owns all module wiring. A subproject's own `build.gradle
 
 A new module needs an `include` in `settings.gradle` and a `build.gradle` setting its `description` and naming its dependencies. Everything else is inherited, including its place in the single Central deployment. Its package has to be the group plus the module name with dashes turned into dots, so `cli-brand` lives in `org.coordinatekit.foundation.cli.brand`, because `aggregateJavadoc` derives each module's Javadoc group from its name. A name segment whose display form is not the segment capitalised, such as `cli` or `errorprone`, goes in the `wordForms` map of the root `build.gradle`'s `aggregateJavadoc` block.
 
-`buildSrc` compiles a second copy of `changelog-gradle`, `aggregate-javadoc-gradle`, and `version-references-gradle`, so the root build applies them from the working tree. Edit the real module, never anything under `buildSrc`. Because of that second compilation, `aggregate-javadoc-gradle` may use only the Gradle API and JSpecify, `version-references-gradle` only those and JGit, and neither may use Concordance's annotations.
+`buildSrc` compiles a second copy of `changelog-gradle`, `aggregate-javadoc-gradle`, `mutation-testing-gradle`, and `version-references-gradle`, so the root build applies them from the working tree. Edit the real module, never anything under `buildSrc`. Because of that second compilation, `aggregate-javadoc-gradle` may use only the Gradle API and JSpecify, `version-references-gradle` only those and JGit, `mutation-testing-gradle` only those, JGit, and the PITest plugin, and none of the three may use Concordance's annotations.
 
 gradle-release writes the project version in `gradle.properties`, and `rewriteVersionReferences` moves every other version reference across the tracked files in the release commit. Examples in README.md and RELEASE.md keep themselves current only in the forms the rewrite recognises; the comment at the top of README.md says which.
 
