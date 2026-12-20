@@ -330,7 +330,7 @@ A name in `mutationTesting.classesFile` that matches no class is ignored, which 
 
 ### Class list
 
-Under `mutationTesting.changedSince`, `mutationTestChanged` writes the selected class names to `build/mutation-testing/changed-classes.txt` in the root project, sorted and one per line. The task runs after the `pitest` tasks, so the list is written when they succeed. When nothing is selected, the task deletes the file instead. The other two properties leave it alone. The file can be passed back as `mutationTesting.classesFile` to run the same classes elsewhere.
+Under `mutationTesting.changedSince`, `mutationTestChanged` writes the selected class names to `build/mutation-testing/changed-classes.txt` in the root project, sorted and one per line. A separate task, `writeChangedClasses`, writes the list before any Java is compiled or mutated, so it holds the current selection even when a `pitest` task then fails. When nothing is selected, the task deletes the file instead. The other two properties leave it alone. The file can be passed back as `mutationTesting.classesFile` to run the same classes elsewhere.
 
 ## Third-party licenses
 

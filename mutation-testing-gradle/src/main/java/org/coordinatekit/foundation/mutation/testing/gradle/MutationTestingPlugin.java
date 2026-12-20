@@ -23,6 +23,8 @@ import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
+import org.gradle.api.tasks.TaskProvider;
+import org.gradle.api.tasks.compile.JavaCompile;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
@@ -57,8 +59,10 @@ import java.util.stream.Stream;
  *
  * <p>
  * The root {@code mutationTestChanged} task depends on the {@code pitest} task of each module that
- * owns a selected class, and on no other, so an unaffected module is not even compiled. The
- * selection is made once, while Gradle builds the task graph.
+ * owns a selected class, and of no other module, so an unaffected module is not even compiled.
+ * Under {@code mutationTesting.changedSince} it also depends on {@code writeChangedClasses}, which
+ * records the selection in a file before any Java is compiled or mutated. The selection is made
+ * once, while Gradle builds the task graph.
  *
  * @see ClassSelection
  * @see MutationTestingExtension
@@ -262,8 +266,11 @@ public class MutationTestingPlugin implements Plugin<Project> {
     /** The property that names the classes to mutate. */
     static final String TARGET_CLASSES = "mutationTesting.targetClasses";
 
-    /** The name of the task. */
+    /** The name of the {@code mutationTestChanged} task. */
     private static final String TASK_NAME = "mutationTestChanged";
+
+    /** The name of the task that writes the class list. */
+    private static final String WRITE_TASK_NAME = "writeChangedClasses";
 
     /** Instantiated by Gradle when a build applies the plugin. */
     public MutationTestingPlugin() {}
@@ -285,16 +292,33 @@ public class MutationTestingPlugin implements Plugin<Project> {
                 .getSharedServices()
                 .registerIfAbsent(LIMIT_NAME, PitestLimit.class, spec -> spec.getMaxParallelUsages().set(1));
         BuildSelection selection = new BuildSelection(project, extension);
-        project.allprojects(
-                each -> each.getPlugins()
-                        .withId(
-                                PITEST_PLUGIN_ID,
-                                pitest -> each.getPlugins().withType(JavaPlugin.class).configureEach(java -> {
-                                    PitestConfiguration.configure(each, limit);
-                                    selection.pitestProjects.add(each);
-                                })
-                        )
-        );
+        TaskProvider<WriteChangedClasses> write = project.getTasks()
+                .register(WRITE_TASK_NAME, WriteChangedClasses.class, task -> {
+                    task.setDescription("Writes the class list that " + CHANGED_SINCE + " selects.");
+                    task.getClassList()
+                            .set(project.getLayout().getBuildDirectory().file("mutation-testing/changed-classes.txt"));
+                    task.getClassNames().set(project.provider(selection::classNames));
+                    task.getSelectedBy().set(project.provider(selection::selector));
+                });
+        // The ordering is declared here and not in projectsEvaluated, because configure-on-demand builds
+        // the task graph before that, which is too late for an ordering rule.
+        boolean writesList = selection.setSelectors().contains(CHANGED_SINCE);
+        project.allprojects(each -> {
+            if (writesList) {
+                each.getTasks().withType(JavaCompile.class).configureEach(task -> task.mustRunAfter(write));
+            }
+            each.getPlugins()
+                    .withId(
+                            PITEST_PLUGIN_ID,
+                            pitest -> each.getPlugins().withType(JavaPlugin.class).configureEach(java -> {
+                                PitestConfiguration.configure(each, limit);
+                                if (writesList) {
+                                    PitestConfiguration.runAfter(each, write);
+                                }
+                                selection.pitestProjects.add(each);
+                            })
+                    );
+        });
 
         project.getTasks().register(TASK_NAME, MutationTestChanged.class, task -> {
             task.setGroup("verification");
@@ -308,9 +332,9 @@ public class MutationTestingPlugin implements Plugin<Project> {
                                     .toList()
                     )
             );
-            task.getClassList()
-                    .set(project.getLayout().getBuildDirectory().file("mutation-testing/changed-classes.txt"));
-            task.getClassNames().set(project.provider(selection::classNames));
+            task.dependsOn(
+                    project.provider(() -> CHANGED_SINCE.equals(selection.selector()) ? List.of(write) : List.of())
+            );
             task.getSelectedBy().set(project.provider(selection::selector));
         });
 

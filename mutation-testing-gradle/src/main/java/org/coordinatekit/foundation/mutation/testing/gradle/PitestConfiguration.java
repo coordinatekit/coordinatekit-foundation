@@ -21,6 +21,7 @@ import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.specs.Spec;
+import org.gradle.api.tasks.TaskProvider;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -93,6 +94,16 @@ final class PitestConfiguration {
             task.getFailWhenNoMutations().set(false);
             task.onlyIf("a selected class is in this module", new HasSelectedClasses());
         });
+    }
+
+    /**
+     * Orders a project's PITest tasks after a task, without adding that task to the build.
+     *
+     * @param project a project that {@link #configure} has been called on
+     * @param first the task that goes first
+     */
+    static void runAfter(Project project, TaskProvider<?> first) {
+        project.getTasks().withType(PitestTask.class).configureEach(task -> task.mustRunAfter(first));
     }
 
     /**

@@ -17,6 +17,7 @@ package org.coordinatekit.foundation.mutation.testing.gradle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -512,6 +513,58 @@ class MutationTestingPluginTest {
 
         // ASSERT //
         assertContainsAll(result.getOutput(), "targets [fixture.beta.Beta, fixture.beta.Beta$*] fails false");
+    }
+
+    @Tag("testkit")
+    @Test
+    void mutationTestChanged__writesTheClassListWhenCompilationFails(@TempDir Path directory)
+            throws GitAPIException, IOException {
+        // ARRANGE //
+        writeFixture(directory, "");
+        commit(directory);
+        write(directory, CLASS_LIST, "fixture.beta.Beta\n");
+        Path source = directory.resolve("alpha/src/main/java/fixture/alpha/Alpha.java");
+        Files.writeString(source, Files.readString(source) + "not Java\n");
+
+        // ACT //
+        // Named first, so that without the ordering rule it would run before the list is written.
+        BuildResult result = runner(
+                directory,
+                ":alpha:compileJava",
+                "mutationTestChanged",
+                "-PmutationTesting.changedSince=HEAD"
+        ).buildAndFail();
+
+        // ASSERT //
+        assertEquals(TaskOutcome.FAILED, Objects.requireNonNull(result.task(":alpha:compileJava")).getOutcome());
+        assertNull(result.task(":mutationTestChanged"));
+        assertEquals("fixture.alpha.Alpha\n", Files.readString(directory.resolve(CLASS_LIST)));
+    }
+
+    @Tag("testkit")
+    @Test
+    void mutationTestChanged__writesTheClassListWhenPitestFails(@TempDir Path directory)
+            throws GitAPIException, IOException {
+        // ARRANGE //
+        writeFixture(directory, "");
+        commit(directory);
+        write(directory, CLASS_LIST, "fixture.beta.Beta\n");
+        Path test = directory.resolve("alpha/src/test/java/fixture/alpha/AlphaTest.java");
+        Files.writeString(test, Files.readString(test).replace("assertEquals(3,", "assertEquals(4,"));
+
+        // ACT //
+        // Named first, so that without the ordering rule it would run before the list is written.
+        BuildResult result = runner(
+                directory,
+                ":alpha:pitest",
+                "mutationTestChanged",
+                "-PmutationTesting.changedSince=HEAD"
+        ).buildAndFail();
+
+        // ASSERT //
+        assertEquals(TaskOutcome.FAILED, Objects.requireNonNull(result.task(":alpha:pitest")).getOutcome());
+        assertNull(result.task(":mutationTestChanged"));
+        assertEquals("fixture.alpha.Alpha\n", Files.readString(directory.resolve(CLASS_LIST)));
     }
 
     /**
