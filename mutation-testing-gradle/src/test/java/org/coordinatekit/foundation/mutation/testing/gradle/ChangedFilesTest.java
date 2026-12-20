@@ -16,6 +16,7 @@
 package org.coordinatekit.foundation.mutation.testing.gradle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -274,7 +275,7 @@ class ChangedFilesTest {
 
             // ASSERT //
             assertTrue(thrown.getMessage().contains("does not resolve to a commit"), thrown.getMessage());
-            assertTrue(thrown.getMessage().contains("fetch depth"), thrown.getMessage());
+            assertFalse(thrown.getMessage().contains("fetch depth"), thrown.getMessage());
         }
     }
 
@@ -292,7 +293,7 @@ class ChangedFilesTest {
 
             // ASSERT //
             assertTrue(thrown.getMessage().contains("share no commit"), thrown.getMessage());
-            assertTrue(thrown.getMessage().contains("fetch depth"), thrown.getMessage());
+            assertFalse(thrown.getMessage().contains("fetch depth"), thrown.getMessage());
         }
     }
 
@@ -366,6 +367,21 @@ class ChangedFilesTest {
                     changed
             );
         }
+    }
+
+    @Test
+    void unresolved__adviceDependsOnShallowness() {
+        // ACT //
+        String shallow = ChangedFiles.unresolved("main", true);
+        String full = ChangedFiles.unresolved("main", false);
+        String shallowShared = ChangedFiles.noSharedCommit("main", true);
+        String fullShared = ChangedFiles.noSharedCommit("main", false);
+
+        // ASSERT //
+        assertTrue(shallow.contains("fetch depth"), shallow);
+        assertFalse(full.contains("fetch depth"), full);
+        assertTrue(shallowShared.contains("fetch depth"), shallowShared);
+        assertFalse(fullShared.contains("fetch depth"), fullShared);
     }
 
     /**

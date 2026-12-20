@@ -333,7 +333,7 @@ A run is narrowed by setting one of three properties. Each applies to `pitest` a
 
 The `mutationTestChanged` task depends on the `pitest` task of each module that owns a selected class, and it fails when none of the three properties is set. Running `./gradlew pitest` without them mutates everything, as PITest does on its own.
 
-With `mutationTesting.changedSince`, the comparison starts at the merge base of `HEAD` and the ref, so `main` does not count work that landed on `main` after the branch left it, and `HEAD^1` compares with the first parent itself. Committed, uncommitted, and untracked files count. A shallow clone needs a fetch depth that reaches the merge base, such as 2 for `HEAD^1` on a pull request's merge commit.
+With `mutationTesting.changedSince`, the comparison starts at the merge base of `HEAD` and the ref, so `main` does not count work that landed on `main` after the branch left it, and `HEAD^1` compares with the first parent itself. Committed, uncommitted, and untracked files count. Git submodules are ignored, so a change inside one is not seen, and a module whose sources live in a submodule is never selected. A shallow clone needs a fetch depth that reaches the merge base, such as 2 for `HEAD^1` on a pull request's merge commit.
 
 A changed main class is selected, along with its nested classes. Deleted files, `package-info.java`, and `module-info.java` select nothing. A changed test selects the class it is named for: `FooTest` selects `Foo` when `Foo` is a main class in the same module and package. A build with other conventions lists their suffixes:
 
