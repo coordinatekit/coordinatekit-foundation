@@ -8,7 +8,7 @@ jspecify = "1.0.0"
 # line with them. The build section's unsuffixed Error Prone versions run this repository's own
 # linting, so a current Error Prone exercises the check built against the target. The PITest plugin
 # has no such second version: the target is also the one this build runs.
-errorprone-target = "2.51.0"
+errorprone-target = "2.54.0"
 errorprone-plugin-target = "5.1.1"
 pitest-plugin-target = "1.19.0"
 
