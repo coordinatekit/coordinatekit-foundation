@@ -74,8 +74,8 @@ final class PitestConfiguration {
                 .convention(
                         project.getProviders()
                                 .environmentVariable("CI")
-                                .map(ci -> processors)
-                                .orElse(Math.max(1, processors / 2))
+                                .map(ci -> threads(true, processors))
+                                .orElse(threads(false, processors))
                 );
         pitest.getTimestampedReports().convention(false);
         project.getTasks().withType(PitestTask.class).configureEach(task -> task.usesService(limit));
@@ -118,5 +118,18 @@ final class PitestConfiguration {
     private static @Nullable Set<String> targetTests(Project project, PitestPluginExtension pitest) {
         String group = project.getGroup().toString();
         return group.isEmpty() ? pitest.getTargetClasses().getOrNull() : Set.of(group + ".*");
+    }
+
+    /**
+     * Returns the default number of mutation threads: every processor on CI, where the build owns the
+     * machine, and half of them otherwise, so a local build leaves room for other work. Never fewer
+     * than one.
+     *
+     * @param ci whether the build runs on CI
+     * @param processors the number of available processors
+     * @return the number of threads
+     */
+    static int threads(boolean ci, int processors) {
+        return ci ? processors : Math.max(1, processors / 2);
     }
 }
