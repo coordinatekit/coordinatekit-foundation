@@ -77,105 +77,62 @@ jobs:
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          pairs=$(
-            git diff --name-only --diff-filter=d HEAD^1 HEAD -- \
-              '*/src/main/java/*.java' '*/src/test/java/*Test.java' \
-              ':(exclude)*/package-info.java' ':(exclude)*/module-info.java' |
-              while read -r path; do
-                module=${path%%/src/*}
-                class=${path#*/src/*/java/}
-                class=${class%.java}
-                case $path in (*/src/test/*) class=${class%Test} ;; esac
-                [ -f "$module/src/main/java/$class.java" ] || continue
-                printf '%s %s\n' "$module" "${class//\//.}"
-              done |
-              sort -u
-          )
-          classes=$(printf '%s\n' "$pairs" | awk 'NF { print $2 }' | sort -u | paste -sd, -)
-          modules=$(printf '%s\n' "$pairs" | awk 'NF { print $1 }' | sort -u | paste -sd' ' -)
-          classes_hash=
-          if [ -n "$classes" ]; then
-            classes_hash=$(printf '%s' "$classes" | sha256sum | cut -c1-16)
+          ./gradlew writeChangedClasses -PmutationTesting.changedSince=HEAD^1
+          file=build/mutation-testing/changed-classes.txt
+          # The task deletes the file when nothing is selected, so a missing file means there is nothing to mutate.
+          list=
+          list_hash=
+          if [ -f "$file" ]; then
+            list="$GITHUB_WORKSPACE/$file"
+            list_hash=$(sha256sum < "$file" | cut -c1-16)
           fi
-          # Empty when there are no modules, so the later steps fall back to their bare tasks only on a full run.
-          compile_tasks=$(for module in $modules; do printf ':%s:testClasses\n' "$module"; done | paste -sd' ' -)
-          pitest_tasks=$(for module in $modules; do printf ':%s:pitest\n' "$module"; done | paste -sd' ' -)
           {
-            echo "classes=$classes"
-            echo "classes-hash=$classes_hash"
-            echo "modules=$modules"
-            echo "compile-tasks=$compile_tasks"
-            echo "pitest-tasks=$pitest_tasks"
+            echo "list=$list"
+            echo "list-hash=$list_hash"
           } >> "$GITHUB_OUTPUT"
-
-      # Compiled first, so that only the mutation run is limited to one worker.
-      - name: Compile
-        if: github.event_name != 'pull_request' || steps.changed.outputs.classes != ''
-        run: |
-          read -ra tasks <<< "$TASKS"
-          ./gradlew "${tasks[@]}"
-        env:
-          TASKS: ${{ steps.changed.outputs.compile-tasks || 'testClasses' }}
 
       - name: Find base commit
         id: base
-        if: steps.changed.outputs.classes != ''
+        if: steps.changed.outputs.list != ''
         run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
 
       - name: Restore base mutation reports
         id: base-reports
-        if: steps.changed.outputs.classes != ''
+        if: steps.changed.outputs.list != ''
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/mutation-base-reports
-          key: mutation-base-${{ steps.base.outputs.sha }}-${{ steps.changed.outputs.classes-hash }}
+          key: mutation-base-${{ steps.base.outputs.sha }}-${{ steps.changed.outputs.list-hash }}
 
-      # A full clone in its own directory rather than a git worktree, because TrackedFiles opens
-      # the repository through JGit's findGitDir, which expects a real .git directory.
+      # The tree sits outside the workspace so that its mutations.xml files stay out of the report action's default glob, which would count them as the pull request's and which the action rejects when a file also matches reference-reports.
       - name: Check out base
-        if: steps.changed.outputs.classes != '' && steps.base-reports.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.base.outputs.sha }}
-          path: base
+        if: steps.changed.outputs.list != '' && steps.base-reports.outputs.cache-hit != 'true'
+        run: git worktree add --detach "$RUNNER_TEMP/mutation-base" "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
 
-      # A module the pull request adds has no project on base, so only modules that exist there are run.
-      # Compiling in its own call keeps a cache miss from compiling one task at a time under --max-workers=1.
+      # The plugin's classesFile ignores a class the base lacks, so only the modules that exist there run, and a base with none of them runs nothing and still succeeds.
       - name: Run mutation tests on base
         id: base-run
-        if: steps.changed.outputs.classes != '' && steps.base-reports.outputs.cache-hit != 'true'
+        if: steps.changed.outputs.list != '' && steps.base-reports.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 20
         run: |
-          # actions/checkout can only write inside the workspace, so the clone moves out before it builds. That keeps its mutations.xml files out of the action's default reports glob, which would count them as the pull request's and which the action rejects when a file also matches reference-reports.
-          mv base "$RUNNER_TEMP/mutation-base"
           cd "$RUNNER_TEMP/mutation-base"
-          compile_tasks=()
-          pitest_tasks=()
-          for module in $MODULES; do
-            if [ -d "$module/src/main/java" ]; then
-              compile_tasks+=(":$module:testClasses")
-              pitest_tasks+=(":$module:pitest")
-            fi
-          done
-          if [ "${#pitest_tasks[@]}" -gt 0 ]; then
-            ./gradlew "${compile_tasks[@]}"
-            ./gradlew "${pitest_tasks[@]}" --max-workers=1 "-PmutationTesting.targetClasses=$CLASSES"
-          fi
+          ./gradlew mutationTestChanged "-PmutationTesting.classesFile=$LIST"
         env:
-          CLASSES: ${{ steps.changed.outputs.classes }}
-          MODULES: ${{ steps.changed.outputs.modules }}
+          LIST: ${{ steps.changed.outputs.list }}
 
       # The directory is never empty, so a pull request whose classes are all new on base still saves an entry.
       - name: Collect base mutation reports
         if: steps.base-run.outcome == 'success' || steps.base-run.outcome == 'failure'
         run: |
           mkdir -p "$RUNNER_TEMP/mutation-base-reports"
-          printf '%s\n' "$CLASSES" > "$RUNNER_TEMP/mutation-base-reports/classes.txt"
+          cp "$LIST" "$RUNNER_TEMP/mutation-base-reports/classes.txt"
           cd "$RUNNER_TEMP/mutation-base"
           find . -path '*/build/reports/pitest/mutations.xml' -exec cp --parents {} "$RUNNER_TEMP/mutation-base-reports" \;
         env:
-          CLASSES: ${{ steps.changed.outputs.classes }}
+          LIST: ${{ steps.changed.outputs.list }}
 
       # A failed base run feeds its partial reports to this run's comment but saves nothing, so the next push tries again.
       - name: Save base mutation reports
@@ -185,20 +142,21 @@ jobs:
           path: ${{ runner.temp }}/mutation-base-reports
           key: ${{ steps.base-reports.outputs.cache-primary-key }}
 
-      # One module at a time, so each pitest task has the runner's cores to itself.
-      # An empty mutationTesting.targetClasses matches no class, so a full run leaves the property out.
+      # PitestLimit runs one pitest task at a time, so each has the runner's cores (the plugin's CI threads default) while compilation stays parallel.
       - name: Run mutation tests
-        if: github.event_name != 'pull_request' || steps.changed.outputs.classes != ''
+        if: github.event_name != 'pull_request' || steps.changed.outputs.list != ''
         timeout-minutes: 20
         run: |
-          read -ra tasks <<< "$TASKS"
-          ./gradlew "${tasks[@]}" --max-workers=1 ${CLASSES:+"-PmutationTesting.targetClasses=$CLASSES"}
+          if [ "$EVENT" = pull_request ]; then
+            ./gradlew mutationTestChanged -PmutationTesting.changedSince=HEAD^1
+          else
+            ./gradlew pitest
+          fi
         env:
-          CLASSES: ${{ steps.changed.outputs.classes }}
-          TASKS: ${{ steps.changed.outputs.pitest-tasks || 'pitest' }}
+          EVENT: ${{ github.event_name }}
 
       - name: Add mutation results to PR
         uses: coordinatekit/mutation-report@main
         continue-on-error: ${{ github.event.pull_request.head.repo.fork == true }} # Fork tokens are read-only
         with:
-          reference-reports: ${{ steps.changed.outputs.classes != '' && format('{0}/mutation-base-reports/**/mutations.xml', runner.temp) || '' }}
+          reference-reports: ${{ steps.changed.outputs.list != '' && format('{0}/mutation-base-reports/**/mutations.xml', runner.temp) || '' }}
