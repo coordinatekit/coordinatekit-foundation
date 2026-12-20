@@ -2,7 +2,7 @@
 
 ## Repository
 
-coordinatekit-foundation is the base layer CoordinateKit's other repositories build on. Anything more than one repository needs is implemented here once and consumed as a published library, never copied. Ten modules live here, all under the group `org.coordinatekit.foundation`:
+coordinatekit-foundation is the base layer CoordinateKit's other repositories build on. Anything more than one repository needs is implemented here once and consumed as a published library, never copied. Eleven modules live here, all under the group `org.coordinatekit.foundation`:
 
 - `architecture` publishes `FoundationArchitecture`, the ArchUnit rules a module runs from one `ArchitectureTest`.
 - `cli-brand` publishes `Banner`, which renders the brand art.
@@ -10,6 +10,7 @@ coordinatekit-foundation is the base layer CoordinateKit's other repositories bu
 - `changelog-gradle` is the plugin that configures git-changelog with CoordinateKit's template.
 - `aggregate-javadoc-gradle` is the plugin that registers a root `aggregateJavadoc` task.
 - `concordance`, `concordance-errorprone`, and `concordance-gradle` are the member-order rule below: its annotations, the Error Prone check that enforces it, and the plugin that wires the check in.
+- `mutation-testing-gradle` is the plugin that runs PITest on the classes a change touches.
 - `third-party-licenses-gradle` is the plugin that checks dependency licenses and renders `THIRD-PARTY-LICENSES.txt`.
 - `version-references-gradle` is the plugin that rewrites the version references in a build's documents at release time.
 
@@ -28,11 +29,13 @@ JDK 21, Gradle through the wrapper.
 ./gradlew :concordance-gradle:test --tests '*ConcordancePluginTest'  # runs a real Gradle build
 ./gradlew :aggregate-javadoc-gradle:test   # runs a real Gradle build
 ./gradlew :version-references-gradle:test    # runs a real Gradle build
+./gradlew :mutation-testing-gradle:test      # runs a real Gradle build
 ./gradlew aggregateJacocoReport # build/reports/jacoco/aggregateJacocoReport/html/index.html
 ./gradlew aggregateJavadoc      # runs with -Werror; any Javadoc warning is a failure
 ./gradlew pitest                # mutation-test every module with code, on request only
+./gradlew mutationTestChanged -PmutationTesting.changedSince=main  # mutation-test what differs from main
 ./gradlew :cli-brand:pitest     # cli-brand/build/reports/pitest/index.html
-./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
+./gradlew :cli-brand:pitest -PmutationTesting.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
 ```
 
 Run `pre-commit install` once per clone. The hooks run prettier, `./gradlew spotlessApply`, and `./gradlew check` before every commit, and commitlint enforces Conventional Commits on the message. A scope is optional but must be a module name from `settings.gradle`, and header and body lines stop at 100 characters. A commit is slow and arrives pre-verified.
@@ -43,7 +46,7 @@ The root `build.gradle` owns all module wiring. A subproject's own `build.gradle
 
 A new module needs an `include` in `settings.gradle` and a `build.gradle` setting its `description` and naming its dependencies. Everything else is inherited, including its place in the single Central deployment. Its package has to be the group plus the module name with dashes turned into dots, so `cli-brand` lives in `org.coordinatekit.foundation.cli.brand`, because `aggregateJavadoc` derives each module's Javadoc group from its name. A name segment whose display form is not the segment capitalised, such as `cli` or `errorprone`, goes in the `wordForms` map of the root `build.gradle`'s `aggregateJavadoc` block.
 
-`buildSrc` compiles a second copy of `changelog-gradle`, `aggregate-javadoc-gradle`, and `version-references-gradle`, so the root build applies them from the working tree. Edit the real module, never anything under `buildSrc`. Because of that second compilation, `aggregate-javadoc-gradle` may use only the Gradle API and JSpecify, `version-references-gradle` only those and JGit, and neither may use Concordance's annotations.
+`buildSrc` compiles a second copy of `changelog-gradle`, `aggregate-javadoc-gradle`, `mutation-testing-gradle`, and `version-references-gradle`, so the root build applies them from the working tree. Edit the real module, never anything under `buildSrc`. Because of that second compilation, `aggregate-javadoc-gradle` may use only the Gradle API and JSpecify, `version-references-gradle` only those and JGit, `mutation-testing-gradle` only those, JGit, and the PITest plugin, and none of the three may use Concordance's annotations.
 
 gradle-release writes the project version in `gradle.properties`, and `rewriteVersionReferences` moves every other version reference across the tracked files in the release commit. Examples in README.md and RELEASE.md keep themselves current only in the forms the rewrite recognises; the comment at the top of README.md says which.
 
@@ -71,6 +74,6 @@ Every plugin module tests its plugin through TestKit builds as well as `ProjectB
 
 ## CI and releases
 
-Pull requests run tests with a JaCoCo coverage comment, Javadoc, and Spotless. The Spotless job applies formatting and pushes a `style:` commit on same-repo pull requests, and only checks on forks. The test workflow also mutation-tests the changed classes and comments the results through `coordinatekit/mutation-report`, compared with a run over the same classes on the base commit, which is cached by base commit and class list. A push to `main` runs no PITest, and running the test workflow by hand mutation-tests every module. Pull request titles are linted by the same commitlint hook and config, except on Dependabot's pull requests.
+Pull requests run tests with a JaCoCo coverage comment, Javadoc, and Spotless. The Spotless job applies formatting and pushes a `style:` commit on same-repo pull requests, and only checks on forks. The test workflow also mutation-tests the changed classes with `mutationTestChanged` and comments the results through `coordinatekit/mutation-report`, compared with a run over the same classes on the base commit, which is cached by base commit and class list. A push to `main` runs no PITest, and running the test workflow by hand mutation-tests every module. Pull request titles are linted by the same commitlint hook and config, except on Dependabot's pull requests.
 
 Releasing is the dispatched `release.yml` workflow. Its `Publish deployment` step (`nmcpPublishDeployment`) goes live on Maven Central with no undo, so read RELEASE.md before changing the release or publishing wiring.

@@ -16,12 +16,14 @@ Gradle skips a module's run when none of its inputs have changed. The task then 
 To narrow a local run, pass fully qualified class names, separated by commas. Each name includes its nested classes.
 
 ```bash
-./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner
+./gradlew :cli-brand:pitest -PmutationTesting.targetClasses=org.coordinatekit.foundation.cli.brand.Banner
 ```
 
-On a pull request, CI mutates a class only when its main source changed, or when the test named `{Class}Test.java` in the same module and package changed. A change to a shared fixture, a helper, or any other test does not select the classes it exercises. To see results for those, run PITest locally.
+On a pull request, CI mutates a class only when its main source changed, or when the test named `{Class}Test.java` in the same module and package changed. CI applies the rule by running `mutationTestChanged` with `mutationTesting.changedSince=HEAD^1`, and the plugin's `testSuffixes` setting changes which test names count (see "Narrowing a run" in the README). A change to a shared fixture, a helper, or any other test does not select the classes it exercises. To see results for those, run PITest locally.
 
-CI posts the results as a pull request comment, with an overall table and one row per source file. It compares them with a PITest run over the same classes on the base, the commit the pull request merges onto. Each ratio then shows the base's value, the pull request's value, and the change between them, and a file the base lacks shows as `new`. The base's reports are saved to the Actions cache under the base commit and the class list, so a later run with the same pair reuses them instead of running PITest on the base again.
+To mutate the classes a branch changed, as CI does, run `./gradlew mutationTestChanged -PmutationTesting.changedSince=main`.
+
+CI posts the results as a pull request comment, with an overall table and one row per source file. It compares them with a PITest run over the same classes on the base, the commit the pull request merges onto. The base run gets the pull request's class list through `mutationTesting.classesFile`, so a class the base lacks is skipped there and shows as `new`. Each ratio then shows the base's value, the pull request's value, and the change between them, and a file the base lacks shows as `new`. The base's reports are saved to the Actions cache under the base commit and the class list, so a later run with the same pair reuses them instead of running PITest on the base again.
 
 When the base run writes no reports, for example because the base does not compile, the comment shows the pull request's results without a comparison. A base run that fails partway keeps the reports of the modules it finished, so the comment compares those, and every file in a module it did not finish shows as `new`. The workflow log shows what failed. Only a successful base run is cached, so the next run tries again.
 

@@ -4,13 +4,15 @@ import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.SourcesJar
 import net.ltgt.gradle.errorprone.CheckSeverity
 import org.coordinatekit.foundation.aggregate.javadoc.gradle.AggregateJavadocPlugin
+import org.coordinatekit.foundation.mutation.testing.gradle.MutationTestingPlugin
 import org.coordinatekit.foundation.version.references.gradle.VersionReferencesPlugin
 
 plugins {
     alias(libs.plugins.spotless)
     alias(libs.plugins.errorprone)
-    // Only puts the plugin on the build's classpath; the modules with sources apply it by id below.
-    alias(libs.plugins.pitest) apply false
+    // buildSrc supplies this plugin, and with it the version, so none is named here. The modules
+    // with sources apply it by id below.
+    id "info.solidsoft.pitest" apply false
     id "jacoco"
     id "jacoco-report-aggregation"
     id "java-library"
@@ -42,6 +44,7 @@ def pluginProjects = [
         project(":aggregate-javadoc-gradle"),
         project(":changelog-gradle"),
         project(":concordance-gradle"),
+        project(":mutation-testing-gradle"),
         project(":third-party-licenses-gradle"),
         project(":version-references-gradle")
 ]
@@ -154,25 +157,21 @@ configure(codeProjects) {
     }
 
     pitest {
-        def processors = Runtime.runtime.availableProcessors()
-
         excludedGroups = ["testkit"]
         excludedTestClasses = ["*.ArchitectureTest"]
-        failWhenNoMutations = !providers.gradleProperty("pitest.targetClasses").present
         junit5PluginVersion = rootProject.libs.pitest.junit5.plugin.get().version
-        outputFormats = ["HTML", "XML"]
         pitestVersion = rootProject.libs.pitest.command.line.get().version
-        timestampedReports = false
-        targetClasses = providers.gradleProperty("pitest.targetClasses")
-                .map { it.split(",").collectMany { fqn -> [fqn, "${fqn}\$*" as String] } }
-        targetTests = ["${project.group}.*" as String]
-        threads = providers.environmentVariable("CI").isPresent() ? processors : Math.max(1, processors.intdiv(2))
     }
 }
 
-// These three plugin modules build on a plugin that publishes only to the Gradle Plugin Portal. The
+// These four plugin modules build on a plugin that publishes only to the Gradle Plugin Portal. The
 // portal is added to them alone so that nothing else resolves through its own mirror of Central.
-configure([project(":changelog-gradle"), project(":concordance-gradle"), project(":third-party-licenses-gradle")]) {
+configure([
+        project(":changelog-gradle"),
+        project(":concordance-gradle"),
+        project(":mutation-testing-gradle"),
+        project(":third-party-licenses-gradle")
+]) {
     repositories {
         gradlePluginPortal()
     }
@@ -300,6 +299,18 @@ configure(project(":concordance-gradle")) {
     }
 }
 
+configure(project(":mutation-testing-gradle")) {
+    // The functional test's fixture builds resolve PITest, its Gradle plugin, and JUnit from
+    // repositories of their own, so they need to be told which versions this build pins. The JUnit
+    // and PITest plugin versions are the ones the fixtures' one real mutation run uses.
+    tasks.named("test", Test) {
+        systemProperty "mutationTesting.junitVersion", rootProject.libs.versions.junit.get()
+        systemProperty "mutationTesting.pitestJunit5PluginVersion", rootProject.libs.versions.pitest.junit5.get()
+        systemProperty "mutationTesting.pitestPluginVersion", rootProject.libs.versions.pitest.plugin.target.get()
+        systemProperty "mutationTesting.pitestVersion", rootProject.libs.versions.pitest.asProvider().get()
+    }
+}
+
 configure(project(":version-references-gradle")) {
     // The tests that rewrite this repository's own README and RELEASE.md need to know what a rewrite
     // would be anchored to, and the Gradle model already says: the group every project shares, the
@@ -422,6 +433,7 @@ dependencies {
 }
 
 apply plugin: AggregateJavadocPlugin
+apply plugin: MutationTestingPlugin
 apply plugin: VersionReferencesPlugin
 
 // One coverage report over every module's `test` suite, from Gradle's own jacoco-report-aggregation
