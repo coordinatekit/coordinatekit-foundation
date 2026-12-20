@@ -302,6 +302,7 @@ The PITest Gradle plugin provides the `pitest` block and task, and this plugin c
 | `timestampedReports`                                                | Off                                        | Off                                                                       | The `pitest` block |
 | `targetClasses`, in a narrowed run                                  | The block's value, or `<group>.*`          | The selected classes and their nested classes                             | This plugin        |
 | `failWhenNoMutations`, in a narrowed run                            | The block's value, or `true`               | `false`                                                                   | This plugin        |
+| Directories a narrowed selection reads                              | `mainSourceSets` and `testSourceSets`      | The same source sets, in any project                                      | The `pitest` block |
 | `pitest` in a module with no selected class                         | Runs                                       | Skipped                                                                   | This plugin        |
 | `pitest` tasks running at once                                      | As many as Gradle runs in parallel         | One across the build                                                      | This plugin        |
 | Versions, exclusions, mutators, timeouts, thresholds, JVM arguments | The block's value, or PITest's own default | Unchanged                                                                 | The `pitest` block |
@@ -341,6 +342,8 @@ mutationTesting {
     testSuffixes = ["Test", "IT"]
 }
 ```
+
+A module's main and test directories are those of the source sets its `pitest` block names in `mainSourceSets` and `testSourceSets`, which default to `main` and `test`. An `integrationTest` source set added to `testSourceSets` is covered by `testSuffixes = ["Test", "IT"]`.
 
 A name in `mutationTesting.classesFile` that matches no class is ignored, which lets a list made on one commit run on an older one. A pattern, meaning a line containing `*` or `?`, goes to every module, as it does in `mutationTesting.targetClasses`. In `mutationTesting.targetClasses`, a name that matches no class also goes to every module.
 

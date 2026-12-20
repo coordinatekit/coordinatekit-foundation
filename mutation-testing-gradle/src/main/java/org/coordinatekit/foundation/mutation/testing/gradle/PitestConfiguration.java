@@ -21,9 +21,16 @@ import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.specs.Spec;
+import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskProvider;
 import org.jspecify.annotations.Nullable;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.SortedSet;
@@ -39,6 +46,10 @@ import java.util.function.Supplier;
  * Keeping them out of {@link MutationTestingPlugin} is what lets that class still load there.
  * Gradle decorates a plugin class by generating a subclass, which resolves every method descriptor
  * it declares. Nothing here is touched until {@code info.solidsoft.pitest} has been applied.
+ *
+ * <p>
+ * This class also reads a module's source sets from the extension, because the source sets the
+ * {@code pitest} block names are the ones PITest mutates and tests with.
  */
 final class PitestConfiguration {
     /**
@@ -82,6 +93,47 @@ final class PitestConfiguration {
     }
 
     /**
+     * Returns a source set's Java directories.
+     *
+     * @param sourceSet the source set
+     * @return the absolute paths, with {@code /} as the separator
+     */
+    private static List<String> directories(SourceSet sourceSet) {
+        return sourceSet.getJava().getSrcDirs().stream().map(PitestConfiguration::realPath).toList();
+    }
+
+    /**
+     * Returns the Java directories of several source sets, without repeats and in declared order.
+     *
+     * @param sourceSets the source sets, which may belong to other projects
+     * @return the absolute paths, with {@code /} as the separator
+     */
+    private static List<String> directories(Set<SourceSet> sourceSets) {
+        Set<String> directories = new LinkedHashSet<>();
+        for (SourceSet sourceSet : sourceSets) {
+            directories.addAll(directories(sourceSet));
+        }
+        return List.copyOf(directories);
+    }
+
+    /**
+     * Returns a module as the mapping sees it. Its directories come from the source sets the
+     * {@code pitest} block mutates and tests with, which default to {@code main} and {@code test}
+     * rather than being fixed to them, and are resolved of links the same way the changed files are.
+     *
+     * @param project a project that {@link #configure} has been called on
+     * @return the module
+     */
+    static ClassSelection.SourceModule module(Project project) {
+        PitestPluginExtension pitest = project.getExtensions().getByType(PitestPluginExtension.class);
+        return new ClassSelection.SourceModule(
+                project.getPath(),
+                directories(pitest.getMainSourceSets().get()),
+                directories(pitest.getTestSourceSets().get())
+        );
+    }
+
+    /**
      * Restricts a project's {@code pitest} task to the selected classes, whatever its {@code pitest}
      * block says. The classes are asked for only when the task is realized.
      *
@@ -94,6 +146,23 @@ final class PitestConfiguration {
             task.getFailWhenNoMutations().set(false);
             task.onlyIf("a selected class is in this module", new HasSelectedClasses());
         });
+    }
+
+    /**
+     * Returns a directory's absolute path, resolved of links when the directory exists.
+     *
+     * @param directory the directory
+     * @return the path with {@code /} as the separator
+     * @throws UncheckedIOException if the directory exists and cannot be resolved
+     */
+    private static String realPath(File directory) {
+        Path path = directory.toPath().toAbsolutePath().normalize();
+        try {
+            Path real = Files.exists(path) ? path.toRealPath() : path;
+            return real.toString().replace(File.separatorChar, '/');
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**

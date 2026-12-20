@@ -340,6 +340,35 @@ class MutationTestingPluginTest {
 
     @Tag("testkit")
     @Test
+    void mutationTestChanged__ownsAClassOfAnExtraMainSourceSet(@TempDir Path directory) throws IOException {
+        // ARRANGE //
+        writeFixture(directory, """
+                project(":alpha") {
+                    sourceSets {
+                        extra
+                    }
+                    pitest {
+                        mainSourceSets = [sourceSets.main, sourceSets.extra]
+                    }
+                }
+                """);
+        write(directory, "alpha/src/extra/java/fixture/alpha/Extra.java", "package fixture.alpha; class Extra {}\n");
+
+        // ACT //
+        BuildResult result = runner(
+                directory,
+                "mutationTestChanged",
+                "-PmutationTesting.targetClasses=fixture.alpha.Extra",
+                "--dry-run"
+        ).build();
+
+        // ASSERT //
+        assertContainsAll(result.getOutput(), ":alpha:pitest", "targets [fixture.alpha.Extra, fixture.alpha.Extra$*]");
+        assertFalse(result.getOutput().contains(":beta:"), result.getOutput());
+    }
+
+    @Tag("testkit")
+    @Test
     void mutationTestChanged__ownsTheTargetClassesOverTheBuildsBlock(@TempDir Path directory) throws IOException {
         // ARRANGE //
         writeFixture(directory, """
@@ -464,6 +493,44 @@ class MutationTestingPluginTest {
                 "targets [fixture.gamma.Gamma, fixture.gamma.Gamma$*] fails false"
         );
         assertContainsAll(oneModule.getOutput(), "targets [] fails false");
+    }
+
+    @Tag("testkit")
+    @Test
+    void mutationTestChanged__selectsFromTheConfiguredSourceSets(@TempDir Path directory)
+            throws GitAPIException, IOException {
+        // ARRANGE //
+        writeFixture(directory, """
+                mutationTesting {
+                    testSuffixes = ["Test", "IT"]
+                }
+                project(":alpha") {
+                    sourceSets {
+                        integrationTest
+                    }
+                    pitest {
+                        testSourceSets = [sourceSets.test, sourceSets.integrationTest]
+                    }
+                }
+                """);
+        commit(directory);
+        write(
+                directory,
+                "alpha/src/integrationTest/java/fixture/alpha/AlphaIT.java",
+                "package fixture.alpha; class AlphaIT {}\n"
+        );
+
+        // ACT //
+        BuildResult result = runner(
+                directory,
+                "mutationTestChanged",
+                "-PmutationTesting.changedSince=HEAD",
+                "--dry-run"
+        ).build();
+
+        // ASSERT //
+        assertContainsAll(result.getOutput(), ":alpha:pitest", "targets [fixture.alpha.Alpha, fixture.alpha.Alpha$*]");
+        assertFalse(result.getOutput().contains(":beta:"), result.getOutput());
     }
 
     @Tag("testkit")

@@ -33,7 +33,8 @@ import java.util.function.Predicate;
  *
  * <p>
  * A class is named the way PITest names it, such as {@code com.example.Outer$Inner}. A module owns
- * a class when one of its main source directories holds the file that declares the outermost type.
+ * a class when a directory of any of its main source sets holds the file that declares the
+ * outermost type.
  */
 final class ClassSelection {
     /**
@@ -41,8 +42,8 @@ final class ClassSelection {
      * with {@code /} as the separator and no trailing {@code /}.
      *
      * @param path the Gradle project path, such as {@code :group:module}
-     * @param mainDirectories the main Java source directories
-     * @param testDirectories the test Java source directories
+     * @param mainDirectories the Java source directories of every main source set
+     * @param testDirectories the Java source directories of every test source set
      */
     record SourceModule(String path, List<String> mainDirectories, List<String> testDirectories) {}
 

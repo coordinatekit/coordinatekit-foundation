@@ -21,15 +21,10 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.provider.Provider;
-import org.gradle.api.tasks.SourceSet;
-import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.jspecify.annotations.Nullable;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -132,16 +127,6 @@ public class MutationTestingPlugin implements Plugin<Project> {
         }
 
         /**
-         * Returns a source set's Java directories.
-         *
-         * @param sourceSet the source set
-         * @return the absolute paths, with {@code /} as the separator
-         */
-        private static List<String> directories(SourceSet sourceSet) {
-            return sourceSet.getJava().getSrcDirs().stream().map(BuildSelection::realPath).toList();
-        }
-
-        /**
          * Returns the lines of a classes file, as a configuration input of the build.
          *
          * @param path the file, resolved against the root project when relative
@@ -161,39 +146,6 @@ public class MutationTestingPlugin implements Plugin<Project> {
         }
 
         /**
-         * Returns a module as the mapping sees it, with its source directories resolved of links the same
-         * way the changed files are.
-         *
-         * @param project a project that applies {@code java}
-         * @return the module
-         */
-        private static ClassSelection.SourceModule module(Project project) {
-            SourceSetContainer sourceSets = project.getExtensions().getByType(SourceSetContainer.class);
-            return new ClassSelection.SourceModule(
-                    project.getPath(),
-                    directories(sourceSets.getByName(SourceSet.MAIN_SOURCE_SET_NAME)),
-                    directories(sourceSets.getByName(SourceSet.TEST_SOURCE_SET_NAME))
-            );
-        }
-
-        /**
-         * Returns a directory's absolute path, resolved of links when the directory exists.
-         *
-         * @param directory the directory
-         * @return the path with {@code /} as the separator
-         * @throws UncheckedIOException if the directory exists and cannot be resolved
-         */
-        private static String realPath(File directory) {
-            Path path = directory.toPath().toAbsolutePath().normalize();
-            try {
-                Path real = Files.exists(path) ? path.toRealPath() : path;
-                return real.toString().replace(File.separatorChar, '/');
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-
-        /**
          * Makes the selection that the set property asks for.
          *
          * @return the class names by module path
@@ -207,7 +159,9 @@ public class MutationTestingPlugin implements Plugin<Project> {
             for (Project project : root.getSubprojects()) {
                 root.evaluationDependsOn(project.getPath());
             }
-            List<ClassSelection.SourceModule> modules = pitestProjects.stream().map(BuildSelection::module).toList();
+            List<ClassSelection.SourceModule> modules = pitestProjects.stream()
+                    .map(PitestConfiguration::module)
+                    .toList();
             Predicate<String> isFile = path -> Files.isRegularFile(Path.of(path));
             String value = root.getProviders().gradleProperty(selector).get();
             return switch (selector) {
