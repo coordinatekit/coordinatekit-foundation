@@ -292,13 +292,29 @@ subprojects {
 
 ### Settings
 
-| Setting                                                                   | Owner                                                    |
-| ------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `targetClasses` and `failWhenNoMutations`, in a narrowed run              | The plugin, whatever the `pitest` block says             |
-| `outputFormats`, `timestampedReports`, `targetTests`, and `threads`       | The plugin's default, which the `pitest` block overrides |
-| PITest and JUnit plugin versions, exclusions, JVM arguments, and timeouts | The build                                                |
+The PITest Gradle plugin provides the `pitest` block and task, and this plugin changes a few things around them. A narrowed run is one that sets a property from [Narrowing a run](#narrowing-a-run).
 
-The defaults are HTML and XML reports with no timestamped directory, the tests under the project's group, and every core when the `CI` environment variable is set or half of them otherwise. Only one `pitest` task runs at a time, so each has those cores to itself while compilation stays parallel.
+| Setting or behavior                                                 | Without this plugin                        | With this plugin                                                          | Decided by         |
+| ------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- | ------------------ |
+| `targetTests`                                                       | A copy of `targetClasses`                  | `<group>.*`, or the block's `targetClasses` when the project has no group | The `pitest` block |
+| `threads`                                                           | 1                                          | Every core when `CI` is set, otherwise half of them                       | The `pitest` block |
+| `outputFormats`                                                     | HTML                                       | HTML and XML                                                              | The `pitest` block |
+| `timestampedReports`                                                | Off                                        | Off                                                                       | The `pitest` block |
+| `targetClasses`, in a narrowed run                                  | The block's value, or `<group>.*`          | The selected classes and their nested classes                             | This plugin        |
+| `failWhenNoMutations`, in a narrowed run                            | The block's value, or `true`               | `false`                                                                   | This plugin        |
+| `pitest` in a module with no selected class                         | Runs                                       | Skipped                                                                   | This plugin        |
+| `pitest` tasks running at once                                      | As many as Gradle runs in parallel         | One across the build                                                      | This plugin        |
+| Versions, exclusions, mutators, timeouts, thresholds, JVM arguments | The block's value, or PITest's own default | Unchanged                                                                 | The `pitest` block |
+
+The "`pitest` block" rows are defaults or untouched settings, so a value the build sets wins. The "This plugin" rows apply whatever the block says, and no setting turns off the one-task limit.
+
+The `targetTests` default matters in a narrowed run. A copy of the narrowed `targetClasses` would match `Foo` but not `FooTest`, and every mutant would show `NO_COVERAGE`. The `threads` default makes up for the one-task limit: each `pitest` task has the cores to itself while compilation stays parallel. The XML report is for tools that read results, and setting `timestampedReports` pins the report path whatever PITest's default is.
+
+Narrowing has three consequences for a build's own settings:
+
+- A `targetClasses` restriction in the `pitest` block does not apply to a narrowed run. To keep classes out of every run, use `excludedClasses`.
+- Narrowing limits which classes are mutated, not which tests are considered.
+- A threshold such as `mutationThreshold` is measured over only the selected classes in each module.
 
 ### Narrowing a run
 
