@@ -2,7 +2,7 @@
 
 ## Repository
 
-coordinatekit-foundation is the base layer CoordinateKit's other repositories build on. Anything more than one repository needs is implemented here once and consumed as a published library, never copied. Ten modules live here, all under the group `org.coordinatekit.foundation`:
+coordinatekit-foundation is the base layer CoordinateKit's other repositories build on. Anything more than one repository needs is implemented here once and consumed as a published library, never copied. Eleven modules live here, all under the group `org.coordinatekit.foundation`:
 
 - `architecture` publishes `FoundationArchitecture`, the ArchUnit rules a module runs from one `ArchitectureTest`.
 - `cli-brand` publishes `Banner`, which renders the brand art.
@@ -10,6 +10,7 @@ coordinatekit-foundation is the base layer CoordinateKit's other repositories bu
 - `changelog-gradle` is the plugin that configures git-changelog with CoordinateKit's template.
 - `aggregate-javadoc-gradle` is the plugin that registers a root `aggregateJavadoc` task.
 - `concordance`, `concordance-errorprone`, and `concordance-gradle` are the member-order rule below: its annotations, the Error Prone check that enforces it, and the plugin that wires the check in.
+- `mutation-testing-gradle` is the plugin that runs PITest on the classes a change touches.
 - `third-party-licenses-gradle` is the plugin that checks dependency licenses and renders `THIRD-PARTY-LICENSES.txt`.
 - `version-references-gradle` is the plugin that rewrites the version references in a build's documents at release time.
 
@@ -28,11 +29,12 @@ JDK 21, Gradle through the wrapper.
 ./gradlew :concordance-gradle:test --tests '*ConcordancePluginTest'  # runs a real Gradle build
 ./gradlew :aggregate-javadoc-gradle:test   # runs a real Gradle build
 ./gradlew :version-references-gradle:test    # runs a real Gradle build
+./gradlew :mutation-testing-gradle:test      # runs a real Gradle build
 ./gradlew aggregateJacocoReport # build/reports/jacoco/aggregateJacocoReport/html/index.html
 ./gradlew aggregateJavadoc      # runs with -Werror; any Javadoc warning is a failure
 ./gradlew pitest                # mutation-test every module with code, on request only
 ./gradlew :cli-brand:pitest     # cli-brand/build/reports/pitest/index.html
-./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
+./gradlew :cli-brand:pitest -PmutationTesting.targetClasses=org.coordinatekit.foundation.cli.brand.Banner  # one class
 ```
 
 Run `pre-commit install` once per clone. The hooks run prettier, `./gradlew spotlessApply`, and `./gradlew check` before every commit, and commitlint enforces Conventional Commits on the message. A scope is optional but must be a module name from `settings.gradle`, and header and body lines stop at 100 characters. A commit is slow and arrives pre-verified.

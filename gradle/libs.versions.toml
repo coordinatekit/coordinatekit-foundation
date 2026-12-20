@@ -9,6 +9,7 @@ jspecify = "1.0.0"
 # repository's own linting, so a current Error Prone exercises the check built against the target.
 errorprone-target = "2.51.0"
 errorprone-plugin-target = "5.1.1"
+pitest-plugin-target = "1.19.0"
 
 # implementation — keep current
 gitchangelog-plugin = "3.4.2"
@@ -52,6 +53,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 license-report-gradle-plugin = { module = "com.github.jk1:gradle-license-report", version.ref = "license-report" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 pitest-command-line = { module = "org.pitest:pitest-command-line", version.ref = "pitest" }
+pitest-gradle-plugin = { module = "info.solidsoft.gradle.pitest:gradle-pitest-plugin", version.ref = "pitest-plugin-target" }
 pitest-junit5-plugin = { module = "org.pitest:pitest-junit5-plugin", version.ref = "pitest-junit5" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 

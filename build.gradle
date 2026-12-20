@@ -42,6 +42,7 @@ def pluginProjects = [
         project(":aggregate-javadoc-gradle"),
         project(":changelog-gradle"),
         project(":concordance-gradle"),
+        project(":mutation-testing-gradle"),
         project(":third-party-licenses-gradle"),
         project(":version-references-gradle")
 ]
@@ -158,21 +159,26 @@ configure(codeProjects) {
 
         excludedGroups = ["testkit"]
         excludedTestClasses = ["*.ArchitectureTest"]
-        failWhenNoMutations = !providers.gradleProperty("pitest.targetClasses").present
+        failWhenNoMutations = !providers.gradleProperty("mutationTesting.targetClasses").present
         junit5PluginVersion = rootProject.libs.pitest.junit5.plugin.get().version
         outputFormats = ["HTML", "XML"]
         pitestVersion = rootProject.libs.pitest.command.line.get().version
         timestampedReports = false
-        targetClasses = providers.gradleProperty("pitest.targetClasses")
+        targetClasses = providers.gradleProperty("mutationTesting.targetClasses")
                 .map { it.split(",").collectMany { fqn -> [fqn, "${fqn}\$*" as String] } }
         targetTests = ["${project.group}.*" as String]
         threads = providers.environmentVariable("CI").isPresent() ? processors : Math.max(1, processors.intdiv(2))
     }
 }
 
-// These three plugin modules build on a plugin that publishes only to the Gradle Plugin Portal. The
+// These four plugin modules build on a plugin that publishes only to the Gradle Plugin Portal. The
 // portal is added to them alone so that nothing else resolves through its own mirror of Central.
-configure([project(":changelog-gradle"), project(":concordance-gradle"), project(":third-party-licenses-gradle")]) {
+configure([
+        project(":changelog-gradle"),
+        project(":concordance-gradle"),
+        project(":mutation-testing-gradle"),
+        project(":third-party-licenses-gradle")
+]) {
     repositories {
         gradlePluginPortal()
     }
@@ -297,6 +303,18 @@ configure(project(":concordance-gradle")) {
                 project(":concordance-errorprone").layout.buildDirectory.dir("libs").get().asFile.absolutePath
         systemProperty "concordance.errorProneVersion", rootProject.libs.versions.errorprone.target.get()
         systemProperty "concordance.errorPronePluginVersion", rootProject.libs.versions.errorprone.plugin.target.get()
+    }
+}
+
+configure(project(":mutation-testing-gradle")) {
+    // The functional test's fixture builds resolve PITest, its Gradle plugin, and JUnit from
+    // repositories of their own, so they need to be told which versions this build pins. The JUnit
+    // and PITest plugin versions are the ones the fixtures' one real mutation run uses.
+    tasks.named("test", Test) {
+        systemProperty "mutationTesting.junitVersion", rootProject.libs.versions.junit.get()
+        systemProperty "mutationTesting.pitestJunit5PluginVersion", rootProject.libs.versions.pitest.junit5.get()
+        systemProperty "mutationTesting.pitestPluginVersion", rootProject.libs.versions.pitest.plugin.target.get()
+        systemProperty "mutationTesting.pitestVersion", rootProject.libs.versions.pitest.asProvider().get()
     }
 }
 

@@ -1,0 +1,24 @@
+description = "Gradle plugin that runs PITest on the classes a change touches, across a multi-module build."
+
+// The one block outside the description-and-dependencies rule the other modules keep to: a plugin
+// id and its implementation class are this module's identity rather than build wiring, and
+// java-gradle-plugin reads them from here to generate the descriptor and the marker publication.
+gradlePlugin {
+    plugins {
+        mutationTesting {
+            id = "org.coordinatekit.foundation.mutation-testing"
+            implementationClass = "org.coordinatekit.foundation.mutation.testing.gradle.MutationTestingPlugin"
+            displayName = "Mutation testing"
+            description = project.description
+        }
+    }
+}
+
+dependencies {
+    compileOnly libs.pitest.gradle.plugin
+
+    implementation libs.jgit
+
+    testImplementation gradleTestKit()
+    testImplementation libs.pitest.gradle.plugin
+}

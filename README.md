@@ -2,7 +2,7 @@
 
 The base layer CoordinateKit's projects build on. Functionality more than one repository needs is implemented here once and consumed as a published library.
 
-It includes `architecture`, the ArchUnit rules CoordinateKit's Java modules follow; `cli-brand`, the brand banner CoordinateKit's command-line tools print; `changelog-gradle`, the Gradle plugin that generates `CHANGELOG.md` from conventional commits; `conventions`, the Eclipse formatter profile and license header CoordinateKit's Java sources are formatted against; Concordance, the member-order rule those sources follow, which takes three modules of its own; `aggregate-javadoc-gradle`, the Gradle plugin that aggregates a multi-module build's Javadoc; `third-party-licenses-gradle`, the plugin that checks a build's dependency licenses and renders its third-party attribution file; and `version-references-gradle`, the plugin that rewrites the version references in a build's documents and build files when it releases. Every jar comes straight from Maven Central; see [RELEASE.md](RELEASE.md) for how a release ships and how to depend on a `-SNAPSHOT` build instead.
+It includes `architecture`, the ArchUnit rules CoordinateKit's Java modules follow; `cli-brand`, the brand banner CoordinateKit's command-line tools print; `changelog-gradle`, the Gradle plugin that generates `CHANGELOG.md` from conventional commits; `conventions`, the Eclipse formatter profile and license header CoordinateKit's Java sources are formatted against; Concordance, the member-order rule those sources follow, which takes three modules of its own; `aggregate-javadoc-gradle`, the Gradle plugin that aggregates a multi-module build's Javadoc; `mutation-testing-gradle`, the plugin that runs PITest on the classes a change touches; `third-party-licenses-gradle`, the plugin that checks a build's dependency licenses and renders its third-party attribution file; and `version-references-gradle`, the plugin that rewrites the version references in a build's documents and build files when it releases. Every jar comes straight from Maven Central; see [RELEASE.md](RELEASE.md) for how a release ships and how to depend on a `-SNAPSHOT` build instead.
 
 ## Architecture
 
@@ -249,6 +249,88 @@ Nothing about the jar assumes Gradle or Spotless. Both entries are plain text an
 ```
 unzip -j conventions-0.5.0.jar 'org/coordinatekit/foundation/conventions/*' -d config/
 ```
+
+## Mutation testing
+
+`org.coordinatekit.foundation:mutation-testing-gradle` is a Gradle plugin, applied under the id `org.coordinatekit.foundation.mutation-testing`, that runs [PITest](https://pitest.org) on the classes a change touches, across a multi-module build. A `mutationTestChanged` run narrowed to one changed class compiles that class's module and the modules it depends on, and mutates only that class.
+
+The plugin publishes to Maven Central and the [PITest Gradle plugin](https://github.com/szpak/gradle-pitest-plugin) to the Gradle Plugin Portal, so `settings.gradle` has to name both among its plugin repositories. For `-SNAPSHOT` versions, see [RELEASE.md](RELEASE.md#consuming-snapshots):
+
+```groovy
+pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+```
+
+The plugin goes on the root project, and only there. It reacts to `info.solidsoft.pitest` in every project that applies it and never applies PITest itself, so a project without PITest is never selected. The root `plugins` block still has to name PITest with `apply false`, because that puts PITest's classes where this plugin can see them. The plugin is built against version 1.19.0 of the PITest plugin.
+
+```groovy
+plugins {
+    id "info.solidsoft.pitest" version "1.19.0" apply false
+    id "org.coordinatekit.foundation.mutation-testing" version "0.5.0"
+}
+
+subprojects {
+    apply plugin: "java-library"
+    apply plugin: "info.solidsoft.pitest"
+
+    group = "com.example.widgets"
+
+    repositories {
+        mavenCentral()
+    }
+
+    pitest {
+        junit5PluginVersion = "1.2.3"
+        pitestVersion = "1.30.2"
+    }
+}
+```
+
+### Settings
+
+| Setting                                                                   | Owner                                                    |
+| ------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `targetClasses` and `failWhenNoMutations`, in a narrowed run              | The plugin, whatever the `pitest` block says             |
+| `outputFormats`, `timestampedReports`, `targetTests`, and `threads`       | The plugin's default, which the `pitest` block overrides |
+| PITest and JUnit plugin versions, exclusions, JVM arguments, and timeouts | The build                                                |
+
+The defaults are HTML and XML reports with no timestamped directory, the tests under the project's group, and every core when the `CI` environment variable is set or half of them otherwise. Only one `pitest` task runs at a time, so each has those cores to itself while compilation stays parallel.
+
+### Narrowing a run
+
+A run is narrowed by setting one of three properties. Each applies to `pitest` and to the root `mutationTestChanged` task, and setting more than one fails the build. A module with no selected class skips its `pitest` task, but `./gradlew pitest` still compiles it. Only `mutationTestChanged` leaves it out of the build, unless another module depends on it.
+
+| Property                        | Selects                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------- |
+| `mutationTesting.changedSince`  | The classes changed between a Git ref and the working tree                |
+| `mutationTesting.classesFile`   | The classes listed one per line in a file, at a path relative to the root |
+| `mutationTesting.targetClasses` | The classes or patterns named, separated by commas                        |
+
+```
+./gradlew mutationTestChanged -PmutationTesting.changedSince=main
+```
+
+The `mutationTestChanged` task depends on the `pitest` task of each module that owns a selected class, and it fails when none of the three properties is set. Running `./gradlew pitest` without them mutates everything, as PITest does on its own.
+
+With `mutationTesting.changedSince`, the comparison starts at the merge base of `HEAD` and the ref, so `main` does not count work that landed on `main` after the branch left it, and `HEAD^1` compares with the first parent itself. Committed, uncommitted, and untracked files count. A shallow clone needs a fetch depth that reaches the merge base, such as 2 for `HEAD^1` on a pull request's merge commit.
+
+A changed main class is selected, along with its nested classes. Deleted files, `package-info.java`, and `module-info.java` select nothing. A changed test selects the class it is named for: `FooTest` selects `Foo` when `Foo` is a main class in the same module and package. A build with other conventions lists their suffixes:
+
+```groovy
+mutationTesting {
+    testSuffixes = ["Test", "IT"]
+}
+```
+
+A name in `mutationTesting.classesFile` that matches no class is ignored, which lets a list made on one commit run on an older one. A pattern, meaning a line containing `*` or `?`, goes to every module, as it does in `mutationTesting.targetClasses`. In `mutationTesting.targetClasses`, a name that matches no class also goes to every module.
+
+### Class list
+
+Under `mutationTesting.changedSince`, `mutationTestChanged` writes the selected class names to `build/mutation-testing/changed-classes.txt` in the root project, sorted and one per line. The task runs after the `pitest` tasks, so the list is written when they succeed. When nothing is selected, the task deletes the file instead. The other two properties leave it alone. The file can be passed back as `mutationTesting.classesFile` to run the same classes elsewhere.
 
 ## Third-party licenses
 

@@ -160,7 +160,7 @@ jobs:
           done
           if [ "${#pitest_tasks[@]}" -gt 0 ]; then
             ./gradlew "${compile_tasks[@]}"
-            ./gradlew "${pitest_tasks[@]}" --max-workers=1 "-Ppitest.targetClasses=$CLASSES"
+            ./gradlew "${pitest_tasks[@]}" --max-workers=1 "-PmutationTesting.targetClasses=$CLASSES"
           fi
         env:
           CLASSES: ${{ steps.changed.outputs.classes }}
@@ -186,13 +186,13 @@ jobs:
           key: ${{ steps.base-reports.outputs.cache-primary-key }}
 
       # One module at a time, so each pitest task has the runner's cores to itself.
-      # An empty pitest.targetClasses matches no class, so a full run leaves the property out.
+      # An empty mutationTesting.targetClasses matches no class, so a full run leaves the property out.
       - name: Run mutation tests
         if: github.event_name != 'pull_request' || steps.changed.outputs.classes != ''
         timeout-minutes: 20
         run: |
           read -ra tasks <<< "$TASKS"
-          ./gradlew "${tasks[@]}" --max-workers=1 ${CLASSES:+"-Ppitest.targetClasses=$CLASSES"}
+          ./gradlew "${tasks[@]}" --max-workers=1 ${CLASSES:+"-PmutationTesting.targetClasses=$CLASSES"}
         env:
           CLASSES: ${{ steps.changed.outputs.classes }}
           TASKS: ${{ steps.changed.outputs.pitest-tasks || 'pitest' }}

@@ -16,7 +16,7 @@ Gradle skips a module's run when none of its inputs have changed. The task then 
 To narrow a local run, pass fully qualified class names, separated by commas. Each name includes its nested classes.
 
 ```bash
-./gradlew :cli-brand:pitest -Ppitest.targetClasses=org.coordinatekit.foundation.cli.brand.Banner
+./gradlew :cli-brand:pitest -PmutationTesting.targetClasses=org.coordinatekit.foundation.cli.brand.Banner
 ```
 
 On a pull request, CI mutates a class only when its main source changed, or when the test named `{Class}Test.java` in the same module and package changed. A change to a shared fixture, a helper, or any other test does not select the classes it exercises. To see results for those, run PITest locally.
