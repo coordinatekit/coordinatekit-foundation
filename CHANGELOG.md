@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-21
+
+### Features
+
+- add plugin that mutation-tests changed classes ([#93](https://github.com/coordinatekit/coordinatekit-foundation/pull/93))
+
+### Build
+
+- bump https://github.com/rbubley/mirrors-prettier from v3.10.1 to 3.10.3 ([#91](https://github.com/coordinatekit/coordinatekit-foundation/pull/91))
+- bump org.pitest:pitest-command-line from 1.30.2 to 1.31.0 ([#92](https://github.com/coordinatekit/coordinatekit-foundation/pull/92))
+- bump gradle-wrapper from 9.9.3 to 9.9.4 ([#87](https://github.com/coordinatekit/coordinatekit-foundation/pull/87))
+- compare pull request mutation results with a base run ([#90](https://github.com/coordinatekit/coordinatekit-foundation/pull/90))
+- adopt commitlint for commit and PR title linting ([#89](https://github.com/coordinatekit/coordinatekit-foundation/pull/89))
+- bump org.jline:jline from 4.7.0 to 4.7.1 ([#83](https://github.com/coordinatekit/coordinatekit-foundation/pull/83))
+- bump https://github.com/python-jsonschema/check-jsonschema from 0.39.0 to 0.40.0 ([#80](https://github.com/coordinatekit/coordinatekit-foundation/pull/80))
+- bump com.github.jk1:gradle-license-report from 3.1.5 to 3.1.6 ([#81](https://github.com/coordinatekit/coordinatekit-foundation/pull/81))
+- bump gradle-wrapper from 9.9.2 to 9.9.3 ([#82](https://github.com/coordinatekit/coordinatekit-foundation/pull/82))
+
+[0.6.0]: https://github.com/coordinatekit/coordinatekit-foundation/releases/tag/v0.6.0
+
 ## [0.5.0] - 2026-12-07
 
 ### Features
