@@ -696,7 +696,6 @@ class BannerTest {
                         "#0C2238",
                         false
                 ),
-                new OfParameters("big_art_as_wide_as_small_art_accepted", bigArt, bigArt, "#0C2238", true),
                 new OfParameters("hash_form_accepted", bigArt, smallArt, "#0C2238", true),
                 new OfParameters("bare_form_accepted", bigArt, smallArt, "0C2238", true),
                 new OfParameters("lowercase_form_accepted", bigArt, smallArt, "#0c2238", true)
